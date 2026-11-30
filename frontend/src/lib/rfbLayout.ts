@@ -80,6 +80,19 @@ export function rfbBoard(analogPins: readonly number[] | null, ohms: readonly nu
   });
 }
 
+/**
+ * The pin a matrix row is read on, for tables: rfb_ohm[row] belongs to
+ * analogPins[row], so row 0 of a 3,5,7,10,13 layout is "A3", not "0".
+ * Falls back to the GPIO when the pin has no Rfb, and to the row index when
+ * the layout is unknown.
+ */
+export function rfbRowPin(analogPins: readonly number[] | null, row: number): string {
+  const gpio = analogPins?.[row];
+  if (gpio === undefined) return `#${row}`;
+  const pad = V20F_RFB_PADS.find((entry) => entry.gpio === gpio);
+  return pad ? `A${pad.rfb}` : `GPIO ${gpio}`;
+}
+
 /** How many Rfb are in each state. */
 export function rfbBoardCounts(board: readonly RfbBoardState[]): Record<RfbState, number> {
   const counts: Record<RfbState, number> = { soldered: 0, empty: 0, fault: 0, unknown: 0, unused: 0 };

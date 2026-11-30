@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useI18n } from "../i18n";
 import { rsSpreadFraction, summarizeSweep, sweepCsv, sweepRsProblem, type SweepCalibration, type SweepStep, type SweepSummary } from "../lib/vrefSweep";
-import { rfbBoard } from "../lib/rfbLayout";
+import { rfbBoard, rfbRowPin } from "../lib/rfbLayout";
 import { RfbBoardMap } from "./RfbBoardMap";
 import { Select } from "./Select";
 import { ChoiceSegment } from "./callout/ChoiceSegment";
@@ -389,7 +389,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
                 <tbody>
                   {rfbDisplay.map((item) => (
                     <tr key={item.row}>
-                      <td>{item.row}</td>
+                      <td title={`${t("rfbRowIndex")} ${item.row}`}>{rfbRowPin(pinList.length ? pinList : null, item.row)}</td>
                       <td>{kOhm(item.rfb_ohm)}</td>
                       <td>{item.offset_mv !== undefined && item.rfb_ohm > 0 ? `${item.offset_mv > 0 ? "+" : ""}${item.offset_mv.toFixed(1)} mV` : "-"}</td>
                       <td>{item.status && item.status !== "unknown" ? t(`rfbStatus_${item.status}`) : t("rfbNotMeasured")}</td>
