@@ -1916,7 +1916,12 @@ export function DeviceSettingsPage() {
         icon: <BatteryStatusIndicator fillPercent={percent} charging={charging} ariaLabel="" className="callout-battery" />,
         title: t("battery"),
         value: `${percent}%`,
-        detail: charging ? t("batteryChargingOrMissing") : t("batteryOnBattery"),
+        detail: [
+          charging ? t("batteryChargingOrMissing") : t("batteryOnBattery"),
+          batteryTimeEstimate.kind === "remaining" ? `${t("batteryEstimatedRemaining")} ${durationLabel(batteryTimeEstimate.minutes)}` : "",
+          batteryTimeEstimate.kind === "until_full" ? `${t("batteryEstimatedUntilFull")} ${durationLabel(batteryTimeEstimate.minutes)}` : "",
+          batteryTimeEstimate.kind === "full" ? t("batteryFull") : "",
+        ].filter(Boolean).join(" · "),
         tone: percent <= 10 && !charging ? "danger" : percent <= 20 && !charging ? "warn" : "ok",
         onSelect: () => setActiveSection("hardware"),
       });
