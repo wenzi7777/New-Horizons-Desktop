@@ -585,3 +585,68 @@ export function magnetometerHint(magnetometer: unknown, nowMs: number): { state:
   const cal = mag.calibration && typeof mag.calibration === 'object' ? (mag.calibration as MagCalibrationStatus) : null;
   return calibrationDue(cal, nowMs);
 }
+
+// ---------------------------------------------------------------- the live card
+
+/** Why the live card's magnetometer panel has nothing to draw. */
+export type MagCardMessage =
+  | 'unreported' // no status.magnetometer (older firmware, or no status yet)
+  | 'absent' // the board has none
+  | 'legacy' // firmware before the switch (v2.4)
+  | 'off'
+  | 'blocked' // GCU: read through the IMU, which is off
+  | 'error'
+  | 'waiting'; // on, nothing streamed yet
+
+export interface MagCardView {
+  /** Draw the dial and the trend lines. */
+  showData: boolean;
+  /** What to say instead, when showData is false. */
+  message: MagCardMessage | null;
+  /** The calibration while it runs, when it needs attention ('none' = never calibrated); null when fine. */
+  calibration: Exclude<MagCalibrationState, 'ok'> | null;
+  daysLeft: number | null;
+  /** status.magnetometer.last_error, for 'error'. */
+  error: string;
+}
+
+/**
+ * What the Visualization / Live card shows for the magnetometer, from
+ * status.magnetometer and whether the stream has carried any. A board that
+ * has one but keeps it off (the default since v2.4) says so, rather than
+ * looking like a board without one; while it runs uncalibrated it is drawn
+ * with a badge saying so.
+ */
+export function magnetometerCardView(magnetometer: unknown, hasData: boolean, nowMs: number): MagCardView {
+  const mag = magnetometer && typeof magnetometer === 'object' && !Array.isArray(magnetometer) ? (magnetometer as Record<string, unknown>) : {};
+  const quiet = (message: MagCardMessage, error = ''): MagCardView => ({ showData: false, message, calibration: null, daysLeft: null, error });
+  const plain = (fallback: MagCardMessage): MagCardView => (hasData ? { showData: true, message: null, calibration: null, daysLeft: null, error: '' } : quiet(fallback));
+  if (!Object.keys(mag).length) return plain('unreported');
+  const model = typeof mag.model === 'string' ? mag.model : '';
+  if (!model || model === 'none') return quiet('absent');
+  if (typeof mag.enabled !== 'boolean') return plain('legacy');
+  if (!mag.enabled) return quiet('off');
+  if (mag.blocked_by === 'imu' || mag.state === 'blocked') return quiet('blocked');
+  if (mag.state === 'error') return quiet('error', typeof mag.last_error === 'string' ? mag.last_error : '');
+  const cal = mag.calibration && typeof mag.calibration === 'object' ? (mag.calibration as MagCalibrationStatus) : null;
+  const due = calibrationDue(cal, nowMs);
+  return {
+    showData: hasData,
+    message: hasData ? null : 'waiting',
+    calibration: due.state === 'ok' ? null : due.state,
+    daysLeft: due.daysLeft,
+    error: '',
+  };
+}
+
+/**
+ * magnetometerCardView in words, for the IMU panels: `text` looks up the
+ * app's strings by key (magCard_<message>, magCardBadge_<state>, the latter
+ * with {n} for the days left).
+ */
+export function magCardText(view: MagCardView, text: (key: string) => string): { showData: boolean; message: string | null; badge: string | null } {
+  let message: string | null = null;
+  if (view.message) message = view.message === 'error' && view.error ? `${text('magCard_error')}: ${view.error}` : text(`magCard_${view.message}`);
+  const badge = view.calibration ? text(`magCardBadge_${view.calibration}`).replace('{n}', String(Math.max(0, view.daysLeft ?? 0))) : null;
+  return { showData: view.showData, message, badge };
+}

@@ -27,9 +27,17 @@ export type ImuPanelLabels = {
   magnitude: string;
 };
 
+/**
+ * The magnetometer panel's state (magnetometerCardView, mapped to strings by
+ * the page): whether to draw it, what to say instead, and a badge beside the
+ * title (not calibrated, recalibrate ...). Absent: draw it when the stream
+ * carries it, else labels.noMag.
+ */
+export type ImuMagStatus = { showData: boolean; message: string | null; badge: string | null };
+
 const AXES = ["X", "Y", "Z"] as const;
 const TREND_W = 200;
-const TREND_H = 56;
+const TREND_H = 30;
 
 function trendScale(history: ImuHistory, key: ImuKey, now: number): number {
   const max = history.symmetricMax(key, now);
@@ -61,15 +69,17 @@ function Trend({ history, k, now, label }: { history: ImuHistory; k: ImuKey; now
   );
 }
 
-function AxisValues({ v, digits, unit }: { v: Vec3 | null; digits: number; unit: string }) {
+/** x / y / z and the unit on one line, then `extra` (tilt, heading) after a dot. */
+function AxisValues({ v, digits, unit, extra, title }: { v: Vec3 | null; digits: number; unit: string; extra?: string; title?: string }) {
   return (
-    <span className="imu-axes">
+    <span className="imu-axes" title={title}>
       {AXES.map((name, i) => (
         <span key={name} style={{ color: IMU_AXIS_COLORS[i] }}>
           {name} {v ? (v[i] ?? 0).toFixed(digits) : "--"}
         </span>
       ))}
       <span className="imu-unit">{unit}</span>
+      {extra ? <span className="imu-unit">· {extra}</span> : null}
     </span>
   );
 }
@@ -138,13 +148,14 @@ function HeadingDial({ heading }: { heading: number | null }) {
 }
 
 /** The three panels for one device. Re-render them on every frame (`now` moves the trend lines). */
-export function ImuPanels({ history, now, labels }: { history: ImuHistory; now: number; labels: ImuPanelLabels }) {
+export function ImuPanels({ history, now, labels, magStatus }: { history: ImuHistory; now: number; labels: ImuPanelLabels; magStatus?: ImuMagStatus }) {
   const acc = history.latest("acc");
   const gyro = history.latest("gyro");
   const mag = history.latest("mag");
   const tilt = acc ? tiltFromAcc(acc) : null;
   const heading = mag ? headingFromMag(mag, acc) : null;
   const gyroFull = gyroScale(history.symmetricMax("gyro", now));
+  const magShown = magStatus ? magStatus.showData && history.has("mag") : history.has("mag");
   return (
     <div className="imu-panels">
       <section className="imu-panel" aria-label={labels.acc}>
@@ -153,11 +164,13 @@ export function ImuPanels({ history, now, labels }: { history: ImuHistory; now: 
           <LevelGauge acc={acc} />
           <Trend history={history} k="acc" now={now} label={labels.acc} />
         </div>
-        <AxisValues v={acc} digits={2} unit="g" />
-        <span className="imu-extra">
-          {labels.magnitude} {acc ? vectorNorm(acc).toFixed(2) : "--"} g · {labels.tilt}{" "}
-          {tilt ? `${tilt.rollDeg.toFixed(0)}° / ${tilt.pitchDeg.toFixed(0)}°` : "--"}
-        </span>
+        <AxisValues
+          v={acc}
+          digits={2}
+          unit="g"
+          extra={tilt ? `${tilt.rollDeg.toFixed(0)}° / ${tilt.pitchDeg.toFixed(0)}°` : "--"}
+          title={`${labels.magnitude} ${acc ? vectorNorm(acc).toFixed(2) : "--"} g · ${labels.tilt}`}
+        />
       </section>
       <section className="imu-panel" aria-label={labels.gyro}>
         <header>{labels.gyro}</header>
@@ -167,21 +180,27 @@ export function ImuPanels({ history, now, labels }: { history: ImuHistory; now: 
         </div>
         <AxisValues v={gyro} digits={1} unit="°/s" />
       </section>
-      <section className={`imu-panel${history.has("mag") ? "" : " is-missing"}`} aria-label={labels.mag}>
-        <header>{labels.mag}</header>
-        {history.has("mag") ? (
+      <section className={`imu-panel${magShown ? "" : " is-missing"}`} aria-label={labels.mag}>
+        <header>
+          {labels.mag}
+          {magStatus?.badge ? <span className="imu-badge">{magStatus.badge}</span> : null}
+        </header>
+        {magShown ? (
           <>
             <div className="imu-panel-body">
               <HeadingDial heading={heading} />
               <Trend history={history} k="mag" now={now} label={labels.mag} />
             </div>
-            <AxisValues v={mag} digits={1} unit="µT" />
-            <span className="imu-extra">
-              {labels.magnitude} {mag ? vectorNorm(mag).toFixed(1) : "--"} µT · {labels.heading} {heading !== null ? `${heading.toFixed(0)}°` : "--"}
-            </span>
+            <AxisValues
+              v={mag}
+              digits={1}
+              unit="µT"
+              extra={heading !== null ? `${heading.toFixed(0)}°` : "--"}
+              title={`${labels.magnitude} ${mag ? vectorNorm(mag).toFixed(1) : "--"} µT · ${labels.heading}`}
+            />
           </>
         ) : (
-          <p className="imu-missing">{labels.noMag}</p>
+          <p className="imu-missing">{magStatus?.message ?? labels.noMag}</p>
         )}
       </section>
     </div>

@@ -2977,16 +2977,27 @@ input:-webkit-autofill:focus {
 
 .imu-panel {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: var(--panel-soft);
 }
 
 .imu-panel > header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   color: var(--text-muted);
   font-size: 12px;
+  font-weight: 600;
+}
+
+/* The magnetometer's calibration (not calibrated, recalibrate ...). */
+.imu-badge {
+  color: var(--warning);
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -2999,12 +3010,12 @@ input:-webkit-autofill:focus {
 
 .imu-gauge {
   flex: none;
-  width: 64px;
-  height: 64px;
+  width: 40px;
+  height: 40px;
 }
 
 .imu-gauge.is-wide {
-  width: 78px;
+  width: 48px;
 }
 
 .imu-gauge.is-empty {
@@ -3049,6 +3060,17 @@ input:-webkit-autofill:focus {
   fill: var(--text-muted);
 }
 
+/* The gauges are 40 px: only N stays (larger), and the bar letters go -- the
+   axis colours already say which bar is which. */
+.imu-cardinal:not(.is-north),
+.imu-bar-label {
+  display: none;
+}
+
+.imu-cardinal.is-north {
+  font-size: 16px;
+}
+
 .imu-cardinal.is-north,
 .imu-needle {
   fill: var(--danger);
@@ -3062,7 +3084,7 @@ input:-webkit-autofill:focus {
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 56px;
+  height: 30px;
 }
 
 .imu-trend svg {
@@ -3311,11 +3333,58 @@ input:-webkit-autofill:focus {
   gap: 5px;
 }
 
-.viz-card-shape {
+/* Shape and the card's numbers, right of the controls; wraps under them on a narrow card. */
+.viz-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  min-width: 0;
   margin-left: auto;
+}
+
+.viz-card-shape {
   color: var(--text-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.viz-card-inline-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-card-inline-stats > * + *::before {
+  content: "·";
+  margin: 0 7px;
+  color: var(--text-muted);
+}
+
+.viz-card-inline-stats .is-strong,
+.viz-inline-reading {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.viz-inline-reading {
+  font-weight: 500;
+}
+
+.viz-inline-cop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viz-inline-cop .cop-mini-board {
+  width: 36px;
+  height: 22px;
 }
 
 .viz-card-dot-size {
@@ -3336,71 +3405,11 @@ input:-webkit-autofill:focus {
   font-size: 12px;
 }
 
-/* Fixed columns across the whole card (a vector or the COP gets two), so a
-   value gaining a digit never moves its neighbours; a value that outgrows
-   its column shrinks instead (FitText). Narrow screens fall back to 4 columns. */
-.viz-card-stats {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  align-items: end;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-soft);
-}
-
-.viz-card-stats > div {
-  min-width: 0;
-}
-
-.viz-card-stats > .is-wide {
-  grid-column: span 2;
-}
-
-.viz-card-stats:not(:has(.viz-card-cop)) {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 720px) {
-  .viz-card-stats,
-  .viz-card-stats:not(:has(.viz-card-cop)) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.viz-card-stats dt {
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 11px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.viz-card-stats dd {
-  margin: 1px 0 0;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .fit-text {
   display: block;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-}
-
-.viz-card-cop dd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 500;
-  font-size: 12px;
-}
-
-.viz-card-cop dd .fit-text {
-  flex: 1;
 }
 
 /* The card a device card's "Visualize" link just opened. */

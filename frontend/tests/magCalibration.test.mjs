@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   applyCalibration, calibrationDue, calibrationFromStatus, calibrationProblem, composeCalibration, coverageOf,
-  fitEllipsoid, fitSphere, IDENTITY3, MagCalibrationSession, magCalibrationPayload, magnetometerHint,
+  fitEllipsoid, fitSphere, IDENTITY3, MagCalibrationSession, magCalibrationPayload, magnetometerCardView, magnetometerHint,
 } from "../src/lib/magCalibration.ts";
 
 // The same cases as NH Studio / Pocket's packages/host/test/magCalibration.test.ts.
@@ -186,5 +186,31 @@ describe('magnetometerHint', () => {
     const day = 86400000;
     const hint = magnetometerHint({ enabled: true, calibration: { mode: 'full', calibrated_at_ms: day, interval_days: 7 } }, 9 * day);
     expect(hint?.state).toBe('due');
+  });
+});
+
+describe('magnetometerCardView', () => {
+  it('trusts the stream when the device does not report the switch', () => {
+    expect(magnetometerCardView(undefined, true, 0).showData).toBe(true);
+    expect(magnetometerCardView({}, false, 0).message).toBe('unreported');
+    expect(magnetometerCardView({ model: 'QMC5883P' }, false, 0).message).toBe('legacy');
+  });
+  it('tells a board without one from one that is off or blocked', () => {
+    expect(magnetometerCardView({ model: 'none', enabled: false }, false, 0).message).toBe('absent');
+    const off = magnetometerCardView({ model: 'QMC5883P', enabled: false, state: 'disabled' }, true, 0);
+    expect(off.showData).toBe(false);
+    expect(off.message).toBe('off');
+    expect(magnetometerCardView({ model: 'AK09918', enabled: true, state: 'blocked', blocked_by: 'imu' }, false, 0).message).toBe('blocked');
+    expect(magnetometerCardView({ model: 'QMC5883P', enabled: true, state: 'error', last_error: 'i2c' }, false, 0)).toMatchObject({ message: 'error', error: 'i2c' });
+  });
+  it('draws a running one and flags its calibration', () => {
+    const uncal = magnetometerCardView({ model: 'QMC5883P', enabled: true, state: 'ready', calibration: { mode: 'none' } }, true, 0);
+    expect(uncal).toMatchObject({ showData: true, message: null, calibration: 'none' });
+    expect(magnetometerCardView({ model: 'QMC5883P', enabled: true, calibration: { mode: 'none' } }, false, 0).message).toBe('waiting');
+    const day = 86400000;
+    const ok = magnetometerCardView({ model: 'QMC5883P', enabled: true, calibration: { mode: 'full', calibrated_at_ms: day, interval_days: 30 } }, true, 2 * day);
+    expect(ok.calibration).toBe(null);
+    const due = magnetometerCardView({ model: 'QMC5883P', enabled: true, calibration: { mode: 'full', calibrated_at_ms: day, interval_days: 7 } }, true, 9 * day);
+    expect(due.calibration).toBe('due');
   });
 });

@@ -87,6 +87,8 @@ export type VisualizationEntry = {
     mag?: number[];
     temperature_c?: number;
   } | null;
+  /** TIA-CTL v2.0.F: how this frame was read (range TLV); null on other boards. */
+  range?: { unit?: string; auto?: boolean; vref_mv?: number; saturated_rows?: number } | null;
 };
 
 export type GatewayClaimEntry = {

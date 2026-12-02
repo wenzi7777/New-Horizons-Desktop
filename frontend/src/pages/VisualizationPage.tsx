@@ -16,10 +16,11 @@ import { cssColorForValue, valueRatio } from "../lib/pressureColor";
 import { useI18n } from "../i18n";
 import { useWsState } from "../lib/wsClient";
 import { Select } from "../components/Select";
-import { FitText } from "../components/FitText";
 import { displayIndexGrid, displayPinLabels, type MatrixTransform } from "../lib/matrixTransform";
 import { ImuHistory } from "../lib/imuView";
 import { ImuPanels } from "../components/ImuPanels";
+import { magCardText, magnetometerCardView } from "../lib/magCalibration";
+import { readingModeOf, readingModeText } from "../lib/readingMode";
 
 // Behind by this much, the recording card says so.
 const RECORDING_LAG_WARN_MS = 2000;
@@ -1518,6 +1519,13 @@ export function VisualizationPage() {
             batteryLed: recordValue(recordValue(cardStatus.indicators).battery_led),
           });
           const title = normalizedDevice?.displayName || safeDisplayName(device, deviceUid);
+          // How the values are read (ADC mV / conductance, manual or smart
+          // Vref): the frame's own range wins, so smart Vref's Vref is live.
+          const readingText = readingModeText(readingModeOf(item?.range, cardStatus), t)
+            + (hasEnabledCalibration ? ` · ${t("readingCardCalibrated")}` : "");
+          const imuHistory = imuHistoryFor(deviceUid);
+          // Off / waiting for the IMU / not calibrated, rather than "no magnetometer".
+          const magStatus = magCardText(magnetometerCardView(cardStatus.magnetometer, imuHistory.has("mag"), imuNow), t);
           const badgeState = visualizationBadgeState(device, item, clockTick);
           const badgeLabel = badgeState === "live" ? t("live") : badgeState === "waiting" ? t("waitingForData") : t("offline");
           return (
@@ -1621,7 +1629,30 @@ export function VisualizationPage() {
                   />
                   <span>{t("transpose")}</span>
                 </label>
-                <span className="viz-card-shape" title={t("matrixShape")}>{matrix.rows} × {matrix.cols}</span>
+                {/* The card's numbers on one line beside the controls (no block of
+                    their own, so the heatmap stays close to the top). */}
+                <span className="viz-card-meta">
+                  <span className="viz-card-shape" title={t("matrixShape")}>{matrix.rows} × {matrix.cols}</span>
+                  <span className="viz-card-inline-stats">
+                    <span title={t("samples")}>{String(item?.sn ?? "-")}</span>
+                    <span title="Device FPS / Render FPS">
+                      {(deviceFpsByDevice[deviceUid] ?? 0).toFixed(1)} / {(renderFpsByDevice[deviceUid] ?? 0).toFixed(1)} fps
+                    </span>
+                    <span className="is-strong" title={hasEnabledCalibration ? t("maxCalibratedLevel") : "Max P"}>
+                      Max {maxPressure.toFixed(2)}
+                    </span>
+                    <span className="viz-inline-reading" title={t("readingCardLabel")}>{readingText}</span>
+                    {showCop ? (
+                      <span className={`viz-card-cop viz-inline-cop${cop.hasData ? " has-data" : ""}`} title="COP">
+                        <span className="cop-mini-board">
+                          <span className="cop-mini-placeholder">--</span>
+                          <span className="cop-mini-dot" style={{ left: `${cop.xRatio * 100}%`, top: `${cop.yRatio * 100}%` }} />
+                        </span>
+                        X {cop.hasData ? cop.x.toFixed(2) : "--"} · Y {cop.hasData ? cop.y.toFixed(2) : "--"}
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
               </div>
 
               {profile ? (
@@ -1640,44 +1671,7 @@ export function VisualizationPage() {
               {hasEnabledCalibration ? <p className="service-muted viz-card-hint">{t("calibratedRangeHint")}</p> : null}
               {!hasEnabledCalibration && hasCalibrationLevels ? <p className="service-muted viz-card-hint">{t("calibrationAvailableOnDevice")}</p> : null}
 
-              <dl className="viz-card-stats">
-                <div>
-                  <dt>{t("samples")}</dt>
-                  <dd><FitText text={String(item?.sn ?? "-")} /></dd>
-                </div>
-                <div>
-                  <dt>Device FPS</dt>
-                  <dd><FitText text={(deviceFpsByDevice[deviceUid] ?? 0).toFixed(1)} /></dd>
-                </div>
-                <div>
-                  <dt>Render FPS</dt>
-                  <dd><FitText text={(renderFpsByDevice[deviceUid] ?? 0).toFixed(1)} /></dd>
-                </div>
-                <div>
-                  <dt>{hasEnabledCalibration ? t("maxCalibratedLevel") : "Max P"}</dt>
-                  <dd><FitText text={maxPressure.toFixed(2)} /></dd>
-                </div>
-                {showCop ? (
-                  <div className={`viz-card-cop is-wide${cop.hasData ? " has-data" : ""}`}>
-                    <dt>COP</dt>
-                    <dd>
-                      <span className="cop-mini-board">
-                        <span className="cop-mini-placeholder">--</span>
-                        <span
-                          className="cop-mini-dot"
-                          style={{
-                            left: `${cop.xRatio * 100}%`,
-                            top: `${cop.yRatio * 100}%`,
-                          }}
-                        />
-                      </span>
-                      <FitText text={`X ${cop.hasData ? cop.x.toFixed(2) : "--"} · Y ${cop.hasData ? cop.y.toFixed(2) : "--"}`} />
-                    </dd>
-                  </div>
-                ) : null}
-              </dl>
-
-              <ImuPanels history={imuHistoryFor(deviceUid)} now={imuNow} labels={imuLabels} />
+              <ImuPanels history={imuHistory} now={imuNow} labels={imuLabels} magStatus={magStatus} />
 
               <div className="visualization-renderer-frame">
                 {!item ? (
