@@ -104,6 +104,9 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const rfbStatuses = Array.isArray(range.rfb_status) ? (range.rfb_status as unknown[]).map((v) => (typeof v === "string" ? v : "")) : [];
   const autoCeilingMv = num(range.auto_ceiling_mv);
   const knownRows = num(range.rfb_known_rows) ?? 0;
+  // Firmware with the per-Vref calibration table reports cal_table_rows; older
+  // firmware computes conductance from Rfb alone, so there Rfb is enough.
+  const calTableRows = num(range.cal_table_rows);
 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,6 +114,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const [limitDraft, setLimitDraft] = useState("700");
   const [measureVref, setMeasureVref] = useState("");
   const [rfbRows, setRfbRows] = useState<RfbRow[] | null>(null);
+  const [usbPowerWarning, setUsbPowerWarning] = useState(false);
 
   // The table's rows: this measurement's answer, else what the status holds.
   const rfbDisplay: RfbRow[] = rfbRows ?? rfbTable.map((value, row) => ({ row, off_mv: 0, on_mv: 0, rfb_ohm: value, offset_mv: rfbOffsets[row], status: rfbStatuses[row] || (value > 0 ? "ok" : "") }));
@@ -149,7 +153,8 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
       if (result.range && typeof result.range === "object") setAnsweredRange({ at: Date.now(), value: result.range as Record<string, unknown> });
       return result;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setError(message === "calibration_required" || message === "range_rfb_required" ? t("rangeNeedsRfb") : message);
       return null;
     } finally {
       setBusy(null);
@@ -161,6 +166,8 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const saturatedRows = num(range.saturated_rows);
   // A table that came back from this very measurement counts even if `range` did not.
   const rfbValid = knownRows > 0 || (rfbRows?.some((row) => row.rfb_ohm > 0) ?? false);
+  // What conductance and smart Vref need: the calibration table (rfb_measure).
+  const calibrated = calTableRows !== null ? calTableRows > 0 : rfbValid;
 
   // Sends with the numbers typed; an empty or non-numeric field stops here.
   function numbers(fields: Record<string, string>): Record<string, number> | null {
@@ -183,7 +190,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   }
 
   async function applyMode() {
-    if (modeDraft !== "raw" && !rfbValid) return;
+    if (modeDraft !== "raw" && !calibrated) return;
     if (modeDraft === modeNow) return;
     await send("set_range", t("rangeApply"), { mode: modeDraft });
   }
@@ -197,6 +204,8 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   async function measureRfb() {
     const mv = fieldNumber(measureVref);
     const result = await send("rfb_measure", t("rfbMeasure"), mv !== null ? { vref_mv: mv } : {}, 30000);
+    // USB power shifts the readings by a few mV: the table may be off on the battery.
+    if (result) setUsbPowerWarning(result.usb_power === true || (Array.isArray(result.warnings) && result.warnings.includes("usb_power_connected")));
     if (result && Array.isArray(result.rows)) setRfbRows(result.rows as RfbRow[]);
   }
 
@@ -240,6 +249,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
 
   return (
     <>
+      {usbPowerWarning ? <p className="notice">{t("rfbUsbPowerWarning")}</p> : null}
       {error ? <p className="notice error">{error}</p> : null}
 
       <div className="metric-row vref-status">
@@ -269,12 +279,12 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
               label={t("rangeMode")}
               value={modeDraft}
               disabled={working}
-              options={RANGE_MODES.map((mode) => ({ value: mode, label: t(`rangeModeShort_${mode}`), disabled: mode !== "raw" && !rfbValid }))}
+              options={RANGE_MODES.map((mode) => ({ value: mode, label: t(`rangeModeShort_${mode}`), disabled: mode !== "raw" && !calibrated }))}
               onChange={setModeDraft}
               classic={
                 <Select value={modeDraft} disabled={working} aria-label={t("rangeMode")} onChange={(event) => setModeDraft(event.target.value as RangeModeName)}>
                   {RANGE_MODES.map((mode) => (
-                    <option key={mode} value={mode} disabled={mode !== "raw" && !rfbValid}>{t(`rangeModeShort_${mode}`)}</option>
+                    <option key={mode} value={mode} disabled={mode !== "raw" && !calibrated}>{t(`rangeModeShort_${mode}`)}</option>
                   ))}
                 </Select>
               }
@@ -284,7 +294,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <button
               className="button primary"
               type="button"
-              disabled={working || modeDraft === modeNow || (modeDraft !== "raw" && !rfbValid)}
+              disabled={working || modeDraft === modeNow || (modeDraft !== "raw" && !calibrated)}
               onClick={() => void applyMode()}
             >
               {busy === "set_range" ? t("running") : t("rangeApply")}
@@ -298,7 +308,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
               ? t("rangeModeConductanceHint")
               : t("rangeModeAutoHint").replace("{ceil}", String(autoCeilingMv ?? DEFAULT_LIMIT_MV))}
         </p>
-        {!rfbValid ? (
+        {!calibrated ? (
           <div className="notice vref-needs-rfb">
             <span>{t("rangeNeedsRfb")}</span>
             <button className="button" type="button" disabled={working} onClick={() => void measureRfb()}>{busy === "rfb_measure" ? t("running") : t("rfbMeasure")}</button>
