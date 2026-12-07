@@ -83,11 +83,15 @@ class PanelWiringTests(unittest.TestCase):
     def test_the_live_view_polls_only_through_the_background_runner(self):
         section = read(SECTION)
         live = section[section.index("// --- the live view"):section.index("// --- actions ---")]
-        self.assertIn('pollNow({ command: "app_view" }', live)
+        # The loop lives in a hook shared with NH IDE's Device tab; the section
+        # hands it only the background runner.
+        self.assertRegex(live, r"useAppViewPoll\(\{\s*enabled: anyActive,\s*poll,\s*paused: \(\) => pausedRef\.current,")
         self.assertNotIn("runnerRef.current(", live)
+        hook = read("lib/useAppViewPoll.ts")
+        self.assertIn('pollNow({ command: "app_view" }', hook)
         # Paused while the operator's own command is in flight, and when hidden.
-        self.assertIn("!pausedRef.current", live)
-        self.assertIn('document.visibilityState === "visible"', live)
+        self.assertIn("!pausedRef.current()", hook)
+        self.assertIn('document.visibilityState === "visible"', hook)
 
     def test_the_shared_indicator_views_do_not_pull_in_the_sdk(self):
         views = read("components/sdk/IndicatorViews.tsx")

@@ -46,6 +46,8 @@ export type NormalizedDevice = {
   batterySocPercent: number | null;
   lastSeen: string;
   lastSeenAt: string;
+  /** Developer mode (NH IDE may target the device; app log() becomes events); false on firmware without it. */
+  devMode: boolean;
   raw: DeviceEntry;
 };
 
@@ -149,6 +151,9 @@ export function normalizeDevice(device: DeviceEntry): NormalizedDevice {
   const batterySocPercent = batterySocPercentOf(battery);
   const batteryLabel = batteryState || "-";
   const lastSeen = formatLastSeen(lastSeenAt);
+  // Top-level status fields; the backend merges status key by key, so a
+  // relay snapshot without them keeps the last value instead of flickering.
+  const devMode = status.dev_mode === true;
   return {
     uid: device.device_uid,
     name,
@@ -174,6 +179,7 @@ export function normalizeDevice(device: DeviceEntry): NormalizedDevice {
     batterySocPercent,
     lastSeen,
     lastSeenAt,
+    devMode,
     raw: device,
   };
 }

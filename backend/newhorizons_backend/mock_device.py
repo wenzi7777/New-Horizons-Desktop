@@ -214,6 +214,8 @@ class MockDeviceMixin:
                     "profile_source": "manual",
                 })
                 status["battery"] = battery
+            elif command == "set_dev_mode":
+                status["dev_mode"] = bool(payload.get("enabled", False))
             elif command == "set_imu":
                 enabled = bool(payload.get("enabled", True))
                 imu = dict(runtime.get("imu") or {})
@@ -430,6 +432,13 @@ class MockDeviceMixin:
                     "status": "ok",
                     "message": "config_stored" if command == "set_mag" else "mag_calibration_stored",
                     "magnetometer": status.get("magnetometer", {}),
+                    "applied": True,
+                })
+            elif command == "set_dev_mode":
+                result_payload.update({
+                    "status": "ok",
+                    "message": "config_stored",
+                    "dev_mode": bool(status.get("dev_mode", False)),
                     "applied": True,
                 })
             elif command == "set_imu":

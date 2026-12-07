@@ -1203,6 +1203,11 @@ export function DeviceSettingsPage() {
   const [lowBatteryThresholdPercent, setLowBatteryThresholdPercent] = useState(stringValue(batteryLed.low_battery_threshold_percent, "10"));
   const batteryLedThresholdDraftError = batteryLedThresholdValidationError(Number(lowBatteryThresholdPercent));
   const [imuEnabled, setImuEnabled] = useState(imu.enabled !== false);
+  // Developer mode: a top-level status field (the backend merges status key
+  // by key, so a relay snapshot without it does not flip it back).
+  const devModeSupported = typeof status.dev_mode === "boolean";
+  const devModeOn = normalized?.devMode === true;
+  const [devModeDraft, setDevModeDraft] = useState(devModeOn);
   const [filterEnabled, setFilterEnabled] = useState(filter.enabled === true);
   const [filterMedian, setFilterMedian] = useState(numberValue(filter.median, 3));
   const [filterAlpha, setFilterAlpha] = useState(numberValue(filter.alpha, 0.25));
@@ -1331,6 +1336,10 @@ export function DeviceSettingsPage() {
       setScanDraftDirty(false);
     }
   }, [confirmedScanTiming.send_every_n_frames, confirmedScanTiming.settle_us, confirmedScanTiming.target_fps, pendingScanTimingApply]);
+
+  useEffect(() => {
+    setDevModeDraft(devModeOn);
+  }, [devModeOn, deviceUid]);
 
   useEffect(() => {
     if (imu.enabled !== undefined) {
@@ -3022,6 +3031,48 @@ export function DeviceSettingsPage() {
               <p>{t("settingsAppsCopy")}</p>
             </div>
           </div>
+          <div className="settings-card dev-mode-card">
+            <div className="settings-row">
+              <div>
+                <h4>
+                  {t("devModeTitle")}
+                  {devModeOn ? <span className="device-badge dev-mode">{t("devModeBadge")}</span> : null}
+                </h4>
+                <p className="service-muted">{t("devModeCopy")}</p>
+              </div>
+              <div className="settings-row-controls">
+                <SwitchRow
+                  checked={devModeDraft}
+                  disabled={!devModeSupported || isControlUnavailable}
+                  label={t("devModeTitle")}
+                  onChange={setDevModeDraft}
+                />
+                <button
+                  className="button"
+                  type="button"
+                  disabled={isCommandBusy("set_dev_mode") || !deviceUid || !devModeSupported || isControlUnavailable || devModeDraft === devModeOn}
+                  onClick={() => {
+                    const apply = () => void run(t("devModeTitle"), { command: "set_dev_mode", enabled: devModeDraft })
+                      .catch(() => setDevModeDraft(devModeOn));
+                    if (devModeDraft) {
+                      setPendingConfirm({
+                        title: t("devModeEnableConfirmTitle"),
+                        message: t("devModeEnableConfirmMessage"),
+                        confirmLabel: t("devModeEnable"),
+                        action: apply,
+                      });
+                    } else {
+                      apply();
+                    }
+                  }}
+                >
+                  {isCommandBusy("set_dev_mode") ? t("running") : t("modeApply")}
+                </button>
+              </div>
+            </div>
+            {!devModeSupported ? <p className="service-muted">{t("devModeUnsupported")}</p> : null}
+            {devModeSupported ? <p className="notice warning">{t("devModeWarning")}</p> : null}
+          </div>
           <DeviceAppsSection
             // This page owns a single-flight mutex over run(); the section must
             // share it rather than opening a second pipeline to the device.
@@ -3210,6 +3261,11 @@ export function DeviceSettingsPage() {
             {normalized?.hardwareModel ? <span>{displayHardwareModel(normalized.hardwareModel)}</span> : null}
             {normalized?.firmwareVersion ? <span>{normalized.firmwareVersion}</span> : null}
             <span>{hubRelayed ? "Hub" : "Gateway"}{(hubRelayed ? device?.gateway_id : findme.gateway_id) ? ` ${stringValue(hubRelayed ? device?.gateway_id : findme.gateway_id)}` : ""}</span>
+            {devModeOn ? (
+              <span className="device-badge dev-mode" title={t("devModeWarning")}>
+                {t("devModeBadge")}
+              </span>
+            ) : null}
           </p>
         </div>
         <div className="device-settings-mode">

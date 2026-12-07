@@ -5,6 +5,7 @@ import { AiPromptDialog } from "../components/sdk/AiPromptDialog";
 import { BuildPanel } from "../components/sdk/BuildPanel";
 import { StudioAuthorDialog } from "../components/sdk/StudioAuthorDialog";
 import { CodeEditor, type CodeEditorHandle } from "../components/sdk/CodeEditor";
+import { DevicePanel } from "../components/sdk/DevicePanel";
 import { EmulatorPanel } from "../components/sdk/EmulatorPanel";
 import { ReferencePanel } from "../components/sdk/ReferencePanel";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -42,7 +43,7 @@ import {
 } from "../lib/sdkProject";
 import { analyzeFlow, analyzePanel, analyzeReadout, type Analysis } from "../sdk/lib/index.mjs";
 
-type Tab = "build" | "emulator" | "reference";
+type Tab = "build" | "emulator" | "device" | "reference";
 
 const ANALYZE_DELAY_MS = 150;
 const SAVE_DELAY_MS = 400;
@@ -162,6 +163,11 @@ export function SdkPage() {
     // Most frames emit nothing; skip the editor update when nothing changes.
     setMarkedLines((current) => (current.size === 0 && lines.size === 0 ? current : lines));
   }, []);
+  // Where the app faulted on the device (Device tab), marked the same way.
+  const [deviceMarkedLines, setDeviceMarkedLines] = useState<Set<number>>(() => new Set());
+  const markDeviceLines = useCallback((lines: Set<number>) => {
+    setDeviceMarkedLines((current) => (current.size === 0 && lines.size === 0 ? current : lines));
+  }, []);
 
   const active = projects.find((project) => project.id === activeId) ?? projects[0];
 
@@ -279,6 +285,7 @@ export function SdkPage() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "build", label: t("sdkTabBuild") },
     { id: "emulator", label: t("sdkTabEmulator") },
+    { id: "device", label: t("sdkTabDevice") },
     { id: "reference", label: t("sdkTabReference") },
   ];
 
@@ -375,7 +382,7 @@ export function SdkPage() {
             language={active.kind === "flow" ? "ts" : "json"}
             diagnostics={pending.id === active.id && pending.source === active.source ? analysis.diagnostics : []}
             symbols={lastGoodReport.current}
-            markedLines={tab === "emulator" ? markedLines : undefined}
+            markedLines={tab === "emulator" ? markedLines : tab === "device" ? deviceMarkedLines : undefined}
             onChange={updateSource}
             ariaLabel={t("sdkEditor")}
           />
@@ -412,6 +419,19 @@ export function SdkPage() {
               onMarkLines={markLines}
             />
           ) : null}
+          {/* Kept mounted on other tabs: a debug session outlives a look at Build. */}
+          <div hidden={tab !== "device"}>
+            <DevicePanel
+              key={active.id}
+              project={active}
+              analysis={analysis}
+              analysisCurrent={pending.id === active.id && pending.source === active.source}
+              devices={normalized}
+              cellCount={cellCount}
+              onRevealLine={revealLine}
+              onMarkLines={markDeviceLines}
+            />
+          </div>
           {tab === "reference" ? <ReferencePanel kind={active.kind} /> : null}
         </section>
       </div>

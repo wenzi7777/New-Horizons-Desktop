@@ -559,6 +559,22 @@ export const COMMAND_BLOCKS: CommandBlock[] = [
     ],
   },
   {
+    command: "set-dev-mode",
+    groupKey: "commandGroupConfig",
+    params: [
+      {
+        key: "enabled",
+        labelKey: "paramEnabled",
+        type: "select",
+        defaultValue: "false",
+        options: [
+          { labelKey: "optionTrue", value: "true" },
+          { labelKey: "optionFalse", value: "false" },
+        ],
+      },
+    ],
+  },
+  {
     command: "set-mag",
     groupKey: "commandGroupConfig",
     params: [

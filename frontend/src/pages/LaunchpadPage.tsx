@@ -78,6 +78,11 @@ function renderDeviceCard(device: NormalizedDevice, t: (key: string) => string) 
               {deviceStateLabel(device, t)}
             </span>
             {isHubRelayed(device.raw) ? <span className="device-badge hub-relay">{t("deviceViaHub")}</span> : null}
+            {device.devMode ? (
+              <span className="device-badge dev-mode" title={t("devModeWarning")}>
+                {t("devModeBadge")}
+              </span>
+            ) : null}
             {renderMagBadge(device, t)}
           </div>
           <div className="device-uid">{device.uid}</div>

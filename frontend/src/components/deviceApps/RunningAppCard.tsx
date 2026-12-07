@@ -4,6 +4,7 @@ import {
   type AppViewState,
   type DeviceApp,
   formatBytes,
+  formatFaultPc,
   formatCpu,
   runtimeName,
 } from "../../lib/deviceApps";
@@ -128,7 +129,10 @@ export function RunningAppCard({
           <LoadSparkline points={history} level={level} />
         </div>
       ) : (
-        <p className={`apps-card-hint ${state}`}>{t(`appsHint_${state}`)}</p>
+        <p className={`apps-card-hint ${state}`}>
+          {t(`appsHint_${state}`)}
+          {state === "faulted" && app.runtime?.faultPc != null ? <> <code>{formatFaultPc(app.runtime.faultPc)}</code></> : null}
+        </p>
       )}
 
       <footer className="apps-card-meta">

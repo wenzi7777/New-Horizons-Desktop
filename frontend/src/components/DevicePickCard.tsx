@@ -56,6 +56,7 @@ export function DevicePickCard({
         </h3>
         <span className={`device-badge ${deviceClassName(device)}`}>{connectionStateLabel(device, t)}</span>
         {isHubRelayed(entry) ? <span className="device-badge hub-relay">{t("deviceViaHub")}</span> : null}
+        {device.devMode ? <span className="device-badge dev-mode">{t("devModeBadge")}</span> : null}
       </div>
       <div className="device-uid">{entry.device_uid}</div>
       <div className="device-meta-grid">

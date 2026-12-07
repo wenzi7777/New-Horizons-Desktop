@@ -1,4 +1,4 @@
-// App Studio's "AI prompt": a self-contained brief an author pastes into an
+// NH IDE's "AI prompt": a self-contained brief an author pastes into an
 // external language model (ChatGPT, Claude, ...) to have it write an app.
 //
 // Nothing is sent anywhere from here. The prompt is built from the same SDK
@@ -263,7 +263,7 @@ function panelReference(kind: SdkKind): string {
   return [
     kind === "panel"
       ? "A panel (`\"kind\": \"panel\"`, key `panel` instead of `readout`) is a readout that may also act on the device. Everything in the readout reference above applies; this is what it adds."
-      : "For reference only: this project is a readout, which cannot act. A panel (`\"kind\": \"panel\"`, key `panel` instead of `readout`) is a readout that may also act on the device; App Studio makes one with \"New panel\". If the request needs buttons that change the device, say so in your note and write the read-only part as a readout.",
+      : "For reference only: this project is a readout, which cannot act. A panel (`\"kind\": \"panel\"`, key `panel` instead of `readout`) is a readout that may also act on the device; NH IDE makes one with \"New panel\". If the request needs buttons that change the device, say so in your note and write the read-only part as a readout.",
     bullets([
       "`manifest.permissions` declares what a panel may send; each permission allows exactly these commands, nothing else:",
       ...permissions.map((line) => `  ${line}`),
@@ -300,7 +300,7 @@ export function buildAiPrompt(options: AiPromptOptions): string {
     : panel
       ? "You are writing a panel for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards. A panel is a declarative JSON package: it names read-only device commands to poll, widgets the Desktop app draws from their answers, and actions (row menus, a Run box) that send a small, permission-gated set of commands. It carries no code."
       : "You are writing a readout for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards. A readout is a declarative JSON package: it names read-only device commands to poll and widgets (stats, tables, charts) the Desktop app draws from their answers. It carries no code.");
-  parts.push("The user will paste your answer into NHOS App Studio, which compiles and validates it immediately, so it must be valid exactly as written.");
+  parts.push("The user will paste your answer into NH IDE, which compiles and validates it immediately, so it must be valid exactly as written.");
 
   parts.push("## What the user wants");
   if (request) {
@@ -370,7 +370,7 @@ export function buildAiPrompt(options: AiPromptOptions): string {
       : "The editor is empty.");
     const problems = diagnostics.filter((diagnostic) => diagnostic.severity !== "info");
     if (problems.length) {
-      parts.push("Studio reports these problems with it. Fix every one:");
+      parts.push("NH IDE reports these problems with it. Fix every one:");
       parts.push(bullets(problems.map(formatDiagnostic)));
     } else if (source.trim()) {
       parts.push("It currently builds without errors.");

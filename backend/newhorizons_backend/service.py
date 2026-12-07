@@ -894,6 +894,12 @@ class NewHorizonsService(
                     for value in (inner.get(key, payload.get(key)),)
                     if isinstance(value, dict)
                 }
+                if str(payload.get("command") or "") == "set_dev_mode":
+                    # Developer mode is reported as top-level status fields,
+                    # not a block; its reply carries their new values.
+                    for key in self.DEV_MODE_STATUS_FIELDS:
+                        if key in inner or key in payload:
+                            blocks[key] = inner.get(key, payload.get(key))
                 if blocks:
                     status_payload = {**self._latest_status[device_uid], **blocks}
                     self._latest_status[device_uid] = status_payload
@@ -1290,6 +1296,8 @@ class NewHorizonsService(
         "action_button", "indicators", "battery", "power", "logging", "ota",
         "magnetometer",
     )
+    # set_dev_mode's reply: the top-level status fields it changes.
+    DEV_MODE_STATUS_FIELDS = ("dev_mode",)
 
     @classmethod
     def _merge_device_entry(cls, existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:

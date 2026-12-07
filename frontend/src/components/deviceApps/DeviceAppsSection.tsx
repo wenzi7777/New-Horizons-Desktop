@@ -12,20 +12,18 @@ import {
   type AppLoadStats,
   type AppPackageEntry,
   type AppResources,
-  type AppViewState,
   type DeviceApp,
   type InstalledApp,
   appErrorKey,
-  isUnknownCommand,
   mergeDeviceApps,
   parseAppEvents,
   parseAppList,
   parseAppResources,
-  parseAppView,
   parsePackageList,
   runtimeName,
 } from "../../lib/deviceApps";
 import { type CommandRunner, readDeviceFile } from "../../lib/deviceFileTransfer";
+import { useAppViewPoll } from "../../lib/useAppViewPoll";
 import { isViewablePackage, panelModel } from "../../lib/panel";
 import { AppDetailSheet } from "./AppDetailSheet";
 import { AppGlyph, isViewKind } from "./AppParts";
@@ -34,11 +32,6 @@ import { InstalledAppRow } from "./InstalledAppRow";
 import { RunningAppCard } from "./RunningAppCard";
 import { CAPABILITIES } from "../../sdk/lib/index.mjs";
 
-/** The fastest the live view asks; a slow link (ESP-NOW via a Hub) slows it further. */
-const MIN_POLL_MS = 1000;
-const POLL_TIMEOUT_MS = 4000;
-/** One point per poll: about a minute of history at the fastest rate. */
-const HISTORY_POINTS = 60;
 const COLOURS = 6;
 /** AppGovernor::kDefaultCeilingPermille, until the device says otherwise. */
 const DEFAULT_CEILING_PERMILLE = 250;
@@ -91,8 +84,6 @@ export function DeviceAppsSection({
   const [packages, setPackages] = useState<AppPackageEntry[]>([]);
   const [resources, setResources] = useState<AppResources | null>(null);
   const [ceilingPermille, setCeilingPermille] = useState(DEFAULT_CEILING_PERMILLE);
-  const [view, setView] = useState<AppViewState | null>(null);
-  const [history, setHistory] = useState<Map<string, number[]>>(() => new Map());
   const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; kind: "success" | "error" } | null>(null);
@@ -108,8 +99,6 @@ export function DeviceAppsSection({
   // loops are not torn down (and app_list re-run) by every parent render.
   const runnerRef = useRef(runner);
   runnerRef.current = runner;
-  const pollRef = useRef(poll);
-  pollRef.current = poll;
 
   // The catalog's localised name and summary, by package id. A package's own
   // manifest carries one English string; the catalog has every locale.
@@ -206,53 +195,11 @@ export function DeviceAppsSection({
   const pausedRef = useRef(false);
   pausedRef.current = busy || pending !== null || loading;
   const anyActive = running.length > 0;
-  const [liveUnsupported, setLiveUnsupported] = useState(false);
-  useEffect(() => {
-    if (!anyActive || liveUnsupported || !pollRef.current) return undefined;
-    let cancelled = false;
-    let timer = 0;
-    let intervalMs = MIN_POLL_MS;
-    const tick = async () => {
-      if (cancelled) return;
-      const pollNow = pollRef.current;
-      if (pollNow && !pausedRef.current && document.visibilityState === "visible") {
-        const started = performance.now();
-        try {
-          const response = await pollNow({ command: "app_view" }, POLL_TIMEOUT_MS);
-          const result = response.result;
-          if (!cancelled && result) {
-            if (isUnknownCommand(result)) {
-              setLiveUnsupported(true);
-            } else if (result.status !== "error" && result.ok !== false) {
-              const parsed = parseAppView(result);
-              setView(parsed);
-              if (parsed.load) {
-                setHistory((previous) => {
-                  const next = new Map(previous);
-                  for (const entry of parsed.load?.apps ?? []) {
-                    const points = [...(next.get(entry.name) ?? []), entry.load];
-                    next.set(entry.name, points.slice(-HISTORY_POINTS));
-                  }
-                  return next;
-                });
-              }
-            }
-            // Twice the round trip, so the view never takes more than half the
-            // link: a UDP device answers in tens of ms, a Hub hop in hundreds.
-            intervalMs = Math.max(MIN_POLL_MS, Math.round((performance.now() - started) * 2));
-          }
-        } catch {
-          // Retried on the next tick.
-        }
-      }
-      if (!cancelled) timer = window.setTimeout(() => void tick(), intervalMs);
-    };
-    void tick();
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [anyActive, liveUnsupported]);
+  const { view, history, unsupported: liveUnsupported } = useAppViewPoll({
+    enabled: anyActive,
+    poll,
+    paused: () => pausedRef.current,
+  });
 
   // A state the live view reports that the last app_list did not (an app was
   // killed, or the governor suspended everything): fetch the list again.

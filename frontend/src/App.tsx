@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { NavLink, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { BookOpen, Info } from "lucide-react";
 import packageJson from "../package.json";
 
@@ -22,8 +22,9 @@ import { useI18n, type Locale } from "./i18n";
 import { useAuth } from "./lib/auth";
 import { useUiStyle, type UiStyle } from "./lib/uiStyle";
 import { Select } from "./components/Select";
+import { IDE_PATH, LEGACY_IDE_PATHS, ideRedirectTarget } from "./lib/ideRoutes";
 
-// App Studio carries a code editor; loaded on first visit so it stays out of
+// NH IDE (formerly App Studio) carries a code editor; loaded on first visit so it stays out of
 // the bundle everyone else downloads. (Its files keep the "Sdk" name: the
 // compiler and simulator it runs are the App Library's SDK.)
 const SdkPage = lazy(() => import("./pages/SdkPage"));
@@ -38,7 +39,7 @@ const NAV_ITEMS = [
   { to: "/profiles", labelKey: "navProfile", roles: ["admin", "user"] as Role[] },
   { to: "/csv", labelKey: "csvExport", roles: ["admin"] as Role[] },
   { to: "/apps", labelKey: "navApps", roles: ["admin"] as Role[] },
-  { to: "/studio", labelKey: "navSdk", roles: ["admin"] as Role[] },
+  { to: IDE_PATH, labelKey: "navSdk", roles: ["admin"] as Role[] },
   { to: "/tools", labelKey: "navTools", roles: ["admin"] as Role[] },
 ];
 
@@ -49,6 +50,12 @@ function allowedRoles(roles: readonly string[], currentRole: string | undefined)
 function LegacyPluginRedirect() {
   const { toolId } = useParams<{ toolId: string }>();
   return <Navigate to={`/tools/${toolId ?? ""}`} replace />;
+}
+
+/** /studio and /sdk are the IDE's old addresses. */
+function LegacyIdeRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={ideRedirectTarget(search)} replace />;
 }
 
 /** The device's apps were their own page before v1.12.0; now a settings section. */
@@ -316,10 +323,11 @@ function AuthenticatedApp() {
               </RequireRole>
             }
           />
-          {/* v0.10.0 shipped this page at /sdk. */}
-          <Route path="/sdk" element={<Navigate to="/studio" replace />} />
+          {LEGACY_IDE_PATHS.map((path) => (
+            <Route key={path} path={path} element={<LegacyIdeRedirect />} />
+          ))}
           <Route
-            path="/studio"
+            path={IDE_PATH}
             element={
               <RequireRole roles={["admin"]}>
                 <Suspense fallback={<p className="sdk-hint">{t("loading")}</p>}>

@@ -151,6 +151,9 @@ class ArduinoResponseMixin:
             mag_data = data.get("magnetometer") if isinstance(data.get("magnetometer"), dict) else {}
             if mag_data:
                 payload["magnetometer"] = dict(mag_data)
+        elif command == "set_dev_mode" and ok:
+            if "dev_mode" not in data:
+                payload["dev_mode"] = bool(request.get("enabled", False))
         elif command == "set_filter" and ok:
             filter_data = data.get("filter") if isinstance(data.get("filter"), dict) else {}
             payload["filter"] = dict(filter_data) if filter_data else {
@@ -273,6 +276,7 @@ class ArduinoResponseMixin:
             "set_imu",
             "set_mag",
             "set_mag_calibration",
+            "set_dev_mode",
             "set_filter",
             "set_action_button",
             "set_indicators",

@@ -93,6 +93,8 @@ SHARED_COMMANDS = {
     "app_start",
     # v2.1.0: which running app wins shared OLED rows and the status LED.
     "app_reorder",
+    # Developer mode (NH IDE install/debug, app log events); no maintenance needed.
+    "set_dev_mode",
 }
 
 NORMAL_COMMANDS = SHARED_COMMANDS | {

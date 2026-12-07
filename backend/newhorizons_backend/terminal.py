@@ -100,6 +100,9 @@ DEVICE_COMMAND_ALLOWLIST = {
     "set_imu",
     "set_mag",
     "set_mag_calibration",
+    # Developer mode: NH IDE may target the device and app log() lines become
+    # events. Switched only from signed-in Desktop/Studio/Pocket; persisted.
+    "set_dev_mode",
     "set_filter",
     "set_raw_adc",
     "file_list",
@@ -503,6 +506,11 @@ def terminal_help_items() -> list[dict[str, str]]:
             "example": "set-mag --enabled true --cal-interval-days 30",
         },
         {
+            "command": "set-dev-mode",
+            "description": "Turn developer mode on or off (persisted). While on, NH IDE can install and debug apps on the device and app log() lines appear as events.",
+            "example": "set-dev-mode --enabled false",
+        },
+        {
             "command": "set-mag-calibration",
             "description": "Clear the magnetometer's hard/soft-iron calibration. Calibrating is done from Maintenance.",
             "example": "set-mag-calibration --clear true",
@@ -837,6 +845,13 @@ def compile_terminal_command(command_line: str, device_commands: set[str] | None
             "enabled": _as_bool(parsed.get("enabled", "true")),
         }
         return {"command": "set_imu", "payload": payload, "argv": argv}
+
+    if command == "set-dev-mode":
+        parsed = _parse_options(args)
+        if "enabled" not in parsed:
+            raise ValueError("set_dev_mode_requires_enabled")
+        payload = {"command": "set_dev_mode", "enabled": _as_bool(parsed["enabled"])}
+        return {"command": "set_dev_mode", "payload": payload, "argv": argv}
 
     if command == "set-mag":
         parsed = _parse_options(args)

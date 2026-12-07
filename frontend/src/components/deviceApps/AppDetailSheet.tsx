@@ -7,7 +7,9 @@ import {
   type AppLoadStats,
   type AppViewState,
   type DeviceApp,
+  appEventView,
   formatBytes,
+  formatFaultPc,
   formatCpu,
   runtimeName,
 } from "../../lib/deviceApps";
@@ -153,7 +155,10 @@ export function AppDetailSheet({
                 {load.level === "overloaded" ? <p className="apps-sheet-note warning">{t("appsOverloadedHint")}</p> : null}
               </>
             ) : (
-              <p className={`apps-sheet-note ${state}`}>{t(`appsHint_${state}`)}</p>
+              <p className={`apps-sheet-note ${state}`}>
+                {t(`appsHint_${state}`)}
+                {state === "faulted" && runtime?.faultPc != null ? <> <code>{formatFaultPc(runtime.faultPc)}</code></> : null}
+              </p>
             )}
             {contended.length ? (
               <p className="apps-sheet-note">
@@ -230,18 +235,21 @@ export function AppDetailSheet({
           <section className="apps-sheet-group">
             <h4>{t("appEvents")}</h4>
             <ol className="app-event-list">
-              {events.map((event, index) => (
-                <li key={event.seq}>
-                  <span className="app-event-seq">#{event.seq}</span>
-                  <span className="app-event-gap" title={t("appEventGap")}>
-                    {index + 1 < events.length ? formatGap(event.ms - events[index + 1].ms) : ""}
-                  </span>
-                  <span className="app-event-frame" title={t("appEventFrame")}>f{event.frameSeq}</span>
-                  <strong className="app-event-name">{event.event}</strong>
-                  {event.detail ? <span className={`app-event-detail ${event.detail}`}>{event.detail}</span> : null}
-                  {event.value !== undefined ? <em className="app-event-value">{event.value}</em> : null}
-                </li>
-              ))}
+              {events.map((event, index) => {
+                const view = appEventView(event);
+                return (
+                  <li key={event.seq} className={view.name === "log" || view.name === "fault" ? `app-event-${view.name}` : undefined}>
+                    <span className="app-event-seq">#{event.seq}</span>
+                    <span className="app-event-gap" title={t("appEventGap")}>
+                      {index + 1 < events.length ? formatGap(event.ms - events[index + 1].ms) : ""}
+                    </span>
+                    <span className="app-event-frame" title={t("appEventFrame")}>f{event.frameSeq}</span>
+                    <strong className="app-event-name">{view.name}</strong>
+                    {view.detail ? <span className={`app-event-detail ${view.detailClass}`}>{view.detail}</span> : null}
+                    {view.value ? <em className="app-event-value">{view.value}</em> : null}
+                  </li>
+                );
+              })}
               {!events.length ? (
                 <li className="app-empty">{eventsLoading ? t("loading") : t("appEventsEmpty")}</li>
               ) : null}

@@ -350,6 +350,15 @@ class DeviceCommandValidationTest(unittest.TestCase):
         self.assertEqual(compiled["payload"], {"command": "set_imu", "enabled": False})
         self.assertEqual(payload["command"], "set_imu")
 
+    def test_set_dev_mode_compiles_and_requires_enabled(self):
+        compiled = compile_terminal_command("set-dev-mode --enabled true")
+        payload = validate_device_command_payload(compiled["payload"])
+
+        self.assertEqual(compiled["payload"], {"command": "set_dev_mode", "enabled": True})
+        self.assertEqual(payload["command"], "set_dev_mode")
+        with self.assertRaises(ValueError):
+            compile_terminal_command("set-dev-mode")
+
     def test_set_stream_buffer_compiles_mode_and_enabled_flag(self):
         compiled = compile_terminal_command("set-stream-buffer --enabled true --mode extended")
         payload = validate_device_command_payload(compiled["payload"])

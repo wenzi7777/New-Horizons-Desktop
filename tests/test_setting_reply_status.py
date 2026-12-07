@@ -46,6 +46,15 @@ class SettingReplyStatusTests(unittest.TestCase):
         self.assertEqual(self.status()["vref"]["vref_mv"], 330)
         self.assertEqual(self.status()["firmware_version"], "v2.1.0")
 
+    def test_dev_mode_reply_updates_top_level_fields(self):
+        self.service._record_result(UID, {
+            "command": "set_dev_mode", "status": "ok",
+            "data": {"dev_mode": True},
+        })
+        self.service._record_result(UID, {"command": "battery_status", "status": "ok", "data": {"percent": 100}})
+        self.assertIs(self.status()["dev_mode"], True)
+        self.assertEqual(self.status()["range"]["mode"], "auto")
+
     def test_a_refused_command_changes_nothing(self):
         self.service._record_result(UID, {
             "command": "set_range", "status": "error", "ok": False, "message": "range_rfb_required",
