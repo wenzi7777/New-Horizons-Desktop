@@ -29,8 +29,8 @@ properly::
             magnetometer}
     transport {path, relay (gateway | hub | direct), relay_id}
     clock               the device's clock status, as it reported it
-    range {mode, output_unit, auto, vref_mv, leak_compensation, rfb_ohm,
-           offset_mv, rfb_status}
+    range {mode, output_unit, auto, vref_mv, leak_compensation,
+           adc_linearization, rfb_ohm, offset_mv, rfb_status}
                         TIA-CTL v2.0.F only (null on boards without a Vref
                         DAC): how the rows were read. mode "raw" is ADC mV,
                         as on every other board; "conductance" and "auto"
@@ -197,6 +197,7 @@ def _range_meta(status: dict[str, Any]) -> dict[str, Any] | None:
         return None
     rng = _dict(status.get("range"))
     leak = rng.get("leak_compensation")
+    adc_lin = rng.get("adc_linearization")  # firmware v2.6.2+; null before
     auto = rng.get("auto")
     return {
         "mode": _known(rng.get("mode")),
@@ -204,6 +205,7 @@ def _range_meta(status: dict[str, Any]) -> dict[str, Any] | None:
         "auto": auto if isinstance(auto, bool) else None,
         "vref_mv": _known(vref.get("mv")),
         "leak_compensation": leak if isinstance(leak, bool) else None,
+        "adc_linearization": adc_lin if isinstance(adc_lin, bool) else None,
         "rfb_ohm": copy.deepcopy(rng.get("rfb_ohm")) if isinstance(rng.get("rfb_ohm"), list) else None,
         "offset_mv": copy.deepcopy(rng.get("offset_mv")) if isinstance(rng.get("offset_mv"), list) else None,
         "rfb_status": copy.deepcopy(rng.get("rfb_status")) if isinstance(rng.get("rfb_status"), list) else None,
@@ -330,6 +332,7 @@ class RecordingMeta:
         ("range", "output_unit"),
         ("range", "auto"),
         ("range", "leak_compensation"),
+        ("range", "adc_linearization"),
     )
 
     def __init__(

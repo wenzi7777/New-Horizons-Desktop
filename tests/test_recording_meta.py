@@ -123,11 +123,16 @@ class DeviceMetaTests(unittest.TestCase):
         v20 = dict(FULL_STATUS,
                    vref={"supported": True, "ok": True, "mv": 264},
                    range={"mode": "auto", "output_unit": "uS", "auto": True, "leak_compensation": True,
+                          "adc_linearization": True,
                           "rfb_ohm": [20010.5, 0], "offset_mv": [3.2, 0], "rfb_status": ["ok", "no_feedback"]})
         self.assertEqual(build_device_meta("DEV", {}, v20)["range"], {
             "mode": "auto", "output_unit": "uS", "auto": True, "vref_mv": 264, "leak_compensation": True,
+            "adc_linearization": True,
             "rfb_ohm": [20010.5, 0], "offset_mv": [3.2, 0], "rfb_status": ["ok", "no_feedback"],
         })
+        # Firmware before v2.6.2 does not report the ADC linearisation: null, not false.
+        old = dict(v20, range={k: v for k, v in v20["range"].items() if k != "adc_linearization"})
+        self.assertIsNone(build_device_meta("DEV", {}, old)["range"]["adc_linearization"])
 
     def test_a_disconnected_gateway_is_not_the_relay(self):
         meta = build_device_meta("X", {"gateway_id": "gw", "gateway_connected": False}, {})
