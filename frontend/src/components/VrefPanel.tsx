@@ -27,7 +27,7 @@ type Props = {
   run: PanelRun;
 };
 
-type RfbRow = { row: number; off_mv: number; on_mv: number; rfb_ohm: number; offset_mv?: number; method?: string; status: string };
+type RfbRow = { row: number; off_mv: number; on_mv: number; rfb_ohm: number; offset_mv?: number; method?: string; status: string; c_extrapolated_from_mv?: number };
 type SweepResult = { rows: number; cols: number; steps: SweepStep[]; calibration: SweepCalibration; fallbackRfbOhm: number };
 
 const SAFE_VREF_MV = 330;
@@ -118,6 +118,9 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const rfbOffsets = Array.isArray(range.offset_mv) ? (range.offset_mv as unknown[]).map((v) => num(v) ?? 0) : [];
   const rfbStatuses = Array.isArray(range.rfb_status) ? (range.rfb_status as unknown[]).map((v) => (typeof v === "string" ? v : "")) : [];
   const autoCeilingMv = num(range.auto_ceiling_mv);
+  // v2.9: what holds auto range down, and how far the table reaches.
+  const autoCeilingBy = typeof range.auto_ceiling_by === "string" ? range.auto_ceiling_by : null;
+  const calTableTopMv = num(range.cal_table_top_mv);
   const knownRows = num(range.rfb_known_rows) ?? 0;
   // Firmware with the per-Vref calibration table reports cal_table_rows; older
   // firmware computes conductance from Rfb alone, so there Rfb is enough.
@@ -374,6 +377,17 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
               .replace("{ceil}", autoCeilingMv !== null ? String(autoCeilingMv) : "-")
               .replace("{steps}", String(autoSteps ?? 0))}
           </p>
+          {autoCeilingBy === "table" && strapCeilingMv !== null && calTableTopMv !== null && strapCeilingMv > calTableTopMv ? (
+            <div className="notice vref-needs-rfb">
+              <span>{tv("vrefAutoTableShort", { top: calTableTopMv, strap: strapCeilingMv })}</span>
+              <button className="button" type="button" disabled={working} onClick={() => void measureRfb()}>{busy === "rfb_measure" ? t("running") : t("rfbMeasure")}</button>
+            </div>
+          ) : null}
+          {autoCeilingBy === "strap" && strapState && strapState !== "clear" ? (
+            <p className={strapState === "loaded" || strapState === "unverified" ? "notice" : "field-hint"}>
+              {tv(`vrefStrapStatus_${strapState}`, { ceil: strapCeilingMv ?? "-", load: strapLoadNs !== null ? (strapLoadNs / 1000).toFixed(1) : "-" })}
+            </p>
+          ) : null}
         </div>
       ) : (
         <div className="settings-subsection">
@@ -448,7 +462,10 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
                       <td title={`${t("rfbRowIndex")} ${item.row}`}>{rfbRowPin(pinList.length ? pinList : null, item.row)}</td>
                       <td>{kOhm(item.rfb_ohm)}</td>
                       <td>{item.offset_mv !== undefined && item.rfb_ohm > 0 ? `${item.offset_mv > 0 ? "+" : ""}${item.offset_mv.toFixed(1)} mV` : "-"}</td>
-                      <td>{item.status && item.status !== "unknown" ? t(`rfbStatus_${item.status}`) : t("rfbNotMeasured")}</td>
+                      <td>
+                        {item.status && item.status !== "unknown" ? t(`rfbStatus_${item.status}`) : t("rfbNotMeasured")}
+                        {item.c_extrapolated_from_mv ? <span className="field-hint"> · {tv("rfbExtrapolatedFrom", { mv: item.c_extrapolated_from_mv })}</span> : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
