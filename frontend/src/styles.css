@@ -6222,6 +6222,16 @@ input:-webkit-autofill:focus {
   font-size: 11px;
 }
 
+.pin-button strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pin-button .pin-info {
+  color: var(--warning);
+}
+
 @media (max-width: 980px) {
   .app-shell {
     padding: 14px;

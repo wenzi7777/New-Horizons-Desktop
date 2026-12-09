@@ -89,6 +89,25 @@ button.callout-label:hover, .callout-label.is-active { background: color-mix(in 
 .pin-label:not(:disabled):hover { border-color: var(--text-muted); }
 .pin-label:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .pin-label { transition: none; } }
+/* PinInfo: an (i) beside a pin's name; its note shows above it on hover. */
+.pin-info {
+  position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 15px; height: 15px; box-sizing: border-box; border: 1.3px solid var(--warning); border-radius: 50%;
+  color: var(--warning); font-family: Georgia, "Times New Roman", serif; font-size: 10px; font-style: italic; font-weight: 700; line-height: 1;
+  cursor: help;
+}
+.pin-info::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: -8px; z-index: 30;
+  width: 260px; padding: 8px 10px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--panel-solid); color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  font-family: inherit; font-size: 12px; font-style: normal; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal;
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast, 120ms), visibility var(--dur-fast, 120ms);
+}
+.pin-label.side-right .pin-info::after { left: auto; right: -8px; }
+.pin-info:hover::after, .pin-info:focus-visible::after { opacity: 1; visibility: visible; }
+.pin-info:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .pin-info::after { transition: none; } }
+
 
 /* FlowPath: power / connection paths. */
 .flow-path { display: block; width: 100%; height: auto; margin: 2px auto 4px; overflow: visible; }

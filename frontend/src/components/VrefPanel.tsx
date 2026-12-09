@@ -37,6 +37,8 @@ const MIN_VREF_MV = 100;
 const DEFAULT_LIMIT_MV = 700;
 const STRAP_MARGIN_MV = 700;
 const STRAP_RISK_MV = 800;
+// kVrefAbsoluteMaxMv: the most the firmware lets the operator ask for.
+const VREF_MAX_MV = 2000;
 
 type VrefZone = "auto" | "safe" | "raised" | "near" | "risk" | "unknown";
 // raw = ADC mV (every board's way); conductance = µS from the measured Rfb;
@@ -106,6 +108,9 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const strapCeilingMv = strap ? num(strap.ceiling_mv) : null;
   const strapLoadNs = strap ? num(strap.load_nS) : null;
   const strapVerifiedMv = (strapState === "clear" || strapState === "loaded") && strapCeilingMv !== null ? strapCeilingMv : null;
+  // D13 is not a scanned column: Vref may go past 700 mV once the firmware has
+  // checked D13 (it only checks while the operator's limit is above 700 mV).
+  const strapOpen = strapState !== null && strapState !== "column_selected";
   const calibrationOn = vref.calibration_on === true;
   const modeNow: RangeModeName = range.mode === "conductance" || range.mode === "auto" ? range.mode : "raw";
   const leakNow = range.leak_compensation !== false;
@@ -150,11 +155,16 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   useEffect(() => { if (currentMv !== null) setVrefDraft(String(currentMv)); }, [currentMv]);
   useEffect(() => { if (limitSetMv !== null) setLimitDraft(String(limitSetMv)); }, [limitSetMv]);
 
-  async function send(name: string, label: string, payload: Record<string, unknown>, timeoutMs = 20000) {
+  // retry: an error the device clears by itself (the D13 check runs every 2 s).
+  async function send(name: string, label: string, payload: Record<string, unknown>, timeoutMs = 20000, retry?: { error: string; tries: number; delayMs: number }) {
     setBusy(name);
     setError(null);
     try {
-      const response = await run(label, { command: name, ...payload }, timeoutMs, { waitForLock: true });
+      let response = await run(label, { command: name, ...payload }, timeoutMs, { waitForLock: true });
+      for (let attempt = 0; retry && attempt < retry.tries && response.result?.error === retry.error; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, retry.delayMs));
+        response = await run(label, { command: name, ...payload }, timeoutMs, { waitForLock: true });
+      }
       const result = response.result;
       if (!result || result.status === "error" || result.ok === false) {
         throw new Error(String(result?.error || result?.message || "no_response"));
@@ -203,6 +213,19 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
     const values = numbers(fields);
     if (values === null) return null;
     return send(name, label, { ...extra, ...values });
+  }
+
+  async function applyVref() {
+    const mv = fieldNumber(vrefDraft);
+    if (mv === null) {
+      setError(t("fieldNumberRequired"));
+      return;
+    }
+    const payload: Record<string, number> = { mv };
+    // Above the operator's limit: raise it in the same command. The firmware
+    // then checks D13 within ~2 s and only lets Vref past 700 mV once it is free.
+    if (strapOpen && limitSetMv !== null && mv > limitSetMv) payload.limit_mv = Math.min(VREF_MAX_MV, Math.ceil(mv / 10) * 10);
+    await send("set_vref", t("vrefApply"), payload, 20000, strapOpen ? { error: "vref_above_strap_ceiling", tries: 3, delayMs: 2500 } : undefined);
   }
 
   async function applyMode() {
@@ -258,7 +281,10 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const riskMv = strapVerifiedMv !== null ? Math.max(STRAP_RISK_MV, strapVerifiedMv) : STRAP_RISK_MV;
   // The slider runs from 100 mV to the ceiling; the bar under it marks where
   // a reset that skips the shutdown handler starts to risk the GPIO45 strap.
-  const sliderMax = Math.max(SAFE_VREF_MV + 10, limitMv ?? DEFAULT_LIMIT_MV);
+  // With D13 free the slider reaches 2000 mV (a load on D13: its ceiling).
+  const sliderMax = strapOpen
+    ? Math.max(SAFE_VREF_MV + 10, strapState === "loaded" && strapCeilingMv !== null ? strapCeilingMv : VREF_MAX_MV)
+    : Math.max(SAFE_VREF_MV + 10, limitMv ?? DEFAULT_LIMIT_MV);
   const draftMv = fieldNumber(vrefDraft) ?? SAFE_VREF_MV;
   const span = sliderMax - MIN_VREF_MV;
   const share = (from: number, to: number) => Math.max(0, Math.min(to, sliderMax) - Math.max(from, MIN_VREF_MV)) / span;
@@ -372,8 +398,9 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <span className="risk" style={{ flexGrow: share(riskMv, sliderMax) }} />
           </div>
           <p className="field-hint">{t(strapVerifiedMv !== null && strapVerifiedMv > STRAP_MARGIN_MV ? "vrefZoneLegendVerified" : "vrefZoneLegend")}</p>
+          {strapOpen && draftMv > (limitMv ?? DEFAULT_LIMIT_MV) ? <p className="field-hint">{t("vrefAboveLimitApplyHint")}</p> : null}
           <div className="actions compact">
-            <button className="button primary" type="button" disabled={working} onClick={() => void sendNumbers("set_vref", t("vrefApply"), { mv: vrefDraft })}>{busy === "set_vref" ? t("running") : t("vrefApply")}</button>
+            <button className="button primary" type="button" disabled={working} onClick={() => void applyVref()}>{busy === "set_vref" ? t("running") : t("vrefApply")}</button>
             <button className="button" type="button" disabled={working || currentMv === SAFE_VREF_MV} onClick={() => void send("set_vref", t("vrefReset"), { mv: SAFE_VREF_MV })}>{t("vrefReset")}</button>
           </div>
         </div>

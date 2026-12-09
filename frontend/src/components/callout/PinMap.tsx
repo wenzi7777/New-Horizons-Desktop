@@ -20,6 +20,7 @@ export function PinMap({
   selectChosen,
   onToggle,
   ariaLabel,
+  pinNotes,
 }: {
   art: BoardArt;
   analogSlots: readonly BoardPinSlot[];
@@ -28,6 +29,8 @@ export function PinMap({
   selectChosen: readonly number[];
   onToggle: (slot: BoardPinSlot) => void;
   ariaLabel: string;
+  /** A note per GPIO (the D13 / GPIO45 strap rule): an (i) on the label, shown on hover. */
+  pinNotes?: Readonly<Record<number, string>>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -105,6 +108,7 @@ export function PinMap({
               >
                 <span className="pin-order">{order || ''}</span>
                 <strong>{pin.slot.label}</strong>
+                {pin.slot.gpio !== undefined && pinNotes?.[pin.slot.gpio] ? <PinInfo note={pinNotes[pin.slot.gpio] ?? ''} /> : null}
                 <em>{pin.slot.gpio !== undefined ? `GPIO ${pin.slot.gpio}` : ''}</em>
               </button>
             );
@@ -112,5 +116,14 @@ export function PinMap({
         </>
       ) : null}
     </div>
+  );
+}
+
+/** An (i) with its note in a tooltip on hover or keyboard focus (also the classic pin list). */
+export function PinInfo({ note }: { note: string }) {
+  return (
+    <span className="pin-info" data-tip={note} role="img" aria-label={note} tabIndex={0} onClick={(event) => event.stopPropagation()}>
+      i
+    </span>
   );
 }

@@ -24,7 +24,7 @@ import { valueToCsv } from "../lib/valueFormat";
 import { updateStateOf } from "../lib/device";
 import { appliedFileCount, isAppliedComplete, progressOf, totalUnits, type UpdateState } from "../lib/updateProgress";
 import { Select } from "../components/Select";
-import { PinMap } from "../components/callout/PinMap";
+import { PinInfo, PinMap } from "../components/callout/PinMap";
 import { boardArtFor } from "../lib/boardArt";
 import { useUiStyle } from "../lib/uiStyle";
 
@@ -419,6 +419,9 @@ export function BoardIoModal({
     }
   }
 
+  // The strap pin gets an (i) on its label: what selecting it costs.
+  const pinNotes: Record<number, string> = strapSelectPin !== null ? { [strapSelectPin]: t("ioStrapPinTip") } : {};
+
   function resetPins() {
     setSelectedAnalogPins(defaultAnalogPins);
     setSelectedSelectPins(defaultSelectPins);
@@ -452,7 +455,10 @@ export function BoardIoModal({
                 <span className={selectionOrder !== null ? "pin-order" : undefined}>
                   {selectionOrder !== null ? selectionOrder : index + 1}
                 </span>
-                <strong>{pin.label}</strong>
+                <strong>
+                  {pin.label}
+                  {pin.gpio !== undefined && pinNotes[pin.gpio] ? <PinInfo note={pinNotes[pin.gpio] ?? ''} /> : null}
+                </strong>
                 <em>{pin.gpio !== undefined ? `GPIO ${pin.gpio}` : "-"}</em>
               </button>
             </li>
@@ -484,6 +490,7 @@ export function BoardIoModal({
               selectChosen={selectedSelectPins}
               onToggle={handleToggle}
               ariaLabel={t("ioConfigTitle")}
+              pinNotes={pinNotes}
             />
           ) : (
             <div className="board-outline board-image-outline">
