@@ -2216,6 +2216,9 @@ export function DeviceSettingsPage() {
                 {t("ioConfigOpen")}
               </button>
             </div>
+            {boardProfile.strapSelectPin !== undefined && numberCsv(selectPins).includes(boardProfile.strapSelectPin) ? (
+              <p className="field-hint">{t("ioStrapPinSelected")}</p>
+            ) : null}
           </div>
 
           {boardProfile.supportsChargeControl ? (
@@ -3394,6 +3397,7 @@ export function DeviceSettingsPage() {
           digitalHeading={boardProfile.digitalPinHeading}
           onApply={applyIoPins}
           applyDisabled={isCommandBusy("set_matrix_layout") || !deviceUid}
+          strapSelectPin={boardProfile.strapSelectPin ?? null}
         />
       ) : null}
 

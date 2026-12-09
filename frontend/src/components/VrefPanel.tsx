@@ -44,11 +44,13 @@ type VrefZone = "auto" | "safe" | "raised" | "near" | "risk" | "unknown";
 type RangeModeName = "raw" | "conductance" | "auto";
 const RANGE_MODES: RangeModeName[] = ["raw", "conductance", "auto"];
 
-function vrefZone(mv: number | null, mode: string): VrefZone {
+// verifiedCeiling: the firmware's GPIO45 strap check found D13 free up to this
+// Vref (vref.strap, state clear / loaded); below it a reset always boots.
+function vrefZone(mv: number | null, mode: string, verifiedCeiling: number | null = null): VrefZone {
   if (mode === "auto") return "auto";
   if (mv === null) return "unknown";
   if (Math.abs(mv - SAFE_VREF_MV) <= 5) return "safe";
-  if (mv < STRAP_MARGIN_MV) return "raised";
+  if (mv < STRAP_MARGIN_MV || (verifiedCeiling !== null && mv <= verifiedCeiling)) return "raised";
   if (mv < STRAP_RISK_MV) return "near";
   return "risk";
 }
@@ -96,6 +98,14 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const range = answeredRange && now - answeredRange.at < ANSWER_FRESH_MS ? { ...rangeProp, ...answeredRange.value } : rangeProp;
   const currentMv = num(vref.mv);
   const limitMv = num(vref.limit_mv);
+  // The operator's ceiling (limit_mv is the one in force: it holds the strap
+  // ceiling too). Firmware before the strap guard reports only limit_mv.
+  const limitSetMv = num(vref.limit_set_mv) ?? limitMv;
+  const strap = vref.strap && typeof vref.strap === "object" ? (vref.strap as Record<string, unknown>) : null;
+  const strapState = strap && typeof strap.state === "string" ? strap.state : null;
+  const strapCeilingMv = strap ? num(strap.ceiling_mv) : null;
+  const strapLoadNs = strap ? num(strap.load_nS) : null;
+  const strapVerifiedMv = (strapState === "clear" || strapState === "loaded") && strapCeilingMv !== null ? strapCeilingMv : null;
   const calibrationOn = vref.calibration_on === true;
   const modeNow: RangeModeName = range.mode === "conductance" || range.mode === "auto" ? range.mode : "raw";
   const leakNow = range.leak_compensation !== false;
@@ -138,7 +148,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   useEffect(() => { setLeakDraft(leakNow); }, [leakNow]);
   useEffect(() => { setModeDraft(modeNow); }, [modeNow]);
   useEffect(() => { if (currentMv !== null) setVrefDraft(String(currentMv)); }, [currentMv]);
-  useEffect(() => { if (limitMv !== null) setLimitDraft(String(limitMv)); }, [limitMv]);
+  useEffect(() => { if (limitSetMv !== null) setLimitDraft(String(limitSetMv)); }, [limitSetMv]);
 
   async function send(name: string, label: string, payload: Record<string, unknown>, timeoutMs = 20000) {
     setBusy(name);
@@ -154,7 +164,13 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
       return result;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
-      setError(message === "calibration_required" || message === "range_rfb_required" ? t("rangeNeedsRfb") : message);
+      setError(
+        message === "calibration_required" || message === "range_rfb_required"
+          ? t("rangeNeedsRfb")
+          : message === "vref_above_strap_ceiling"
+            ? t("vrefAboveStrapCeiling")
+            : message,
+      );
       return null;
     } finally {
       setBusy(null);
@@ -236,7 +252,10 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const measuredRfb = (rfbRows ? rfbRows.map((row) => row.rfb_ohm) : rfbTable).filter((value) => value > 0);
   const rfbRowCount = rfbRows ? rfbRows.length : rfbTable.length;
   const rfbMedian = measuredRfb.length ? [...measuredRfb].sort((a, b) => a - b)[Math.floor(measuredRfb.length / 2)] : null;
-  const zone = vrefZone(currentMv, modeNow);
+  const zone = vrefZone(currentMv, modeNow, strapVerifiedMv);
+  // D13 checked free: green up to the verified ceiling instead of 700 / 800 mV.
+  const marginMv = strapVerifiedMv !== null ? Math.max(STRAP_MARGIN_MV, strapVerifiedMv) : STRAP_MARGIN_MV;
+  const riskMv = strapVerifiedMv !== null ? Math.max(STRAP_RISK_MV, strapVerifiedMv) : STRAP_RISK_MV;
   // The slider runs from 100 mV to the ceiling; the bar under it marks where
   // a reset that skips the shutdown handler starts to risk the GPIO45 strap.
   const sliderMax = Math.max(SAFE_VREF_MV + 10, limitMv ?? DEFAULT_LIMIT_MV);
@@ -348,11 +367,11 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <span>mV</span>
           </div>
           <div className="vref-zone-bar" aria-hidden="true">
-            <span className="safe" style={{ flexGrow: share(MIN_VREF_MV, STRAP_MARGIN_MV) }} />
-            <span className="near" style={{ flexGrow: share(STRAP_MARGIN_MV, STRAP_RISK_MV) }} />
-            <span className="risk" style={{ flexGrow: share(STRAP_RISK_MV, sliderMax) }} />
+            <span className="safe" style={{ flexGrow: share(MIN_VREF_MV, marginMv) }} />
+            <span className="near" style={{ flexGrow: share(marginMv, riskMv) }} />
+            <span className="risk" style={{ flexGrow: share(riskMv, sliderMax) }} />
           </div>
-          <p className="field-hint">{t("vrefZoneLegend")}</p>
+          <p className="field-hint">{t(strapVerifiedMv !== null && strapVerifiedMv > STRAP_MARGIN_MV ? "vrefZoneLegendVerified" : "vrefZoneLegend")}</p>
           <div className="actions compact">
             <button className="button primary" type="button" disabled={working} onClick={() => void sendNumbers("set_vref", t("vrefApply"), { mv: vrefDraft })}>{busy === "set_vref" ? t("running") : t("vrefApply")}</button>
             <button className="button" type="button" disabled={working || currentMv === SAFE_VREF_MV} onClick={() => void send("set_vref", t("vrefReset"), { mv: SAFE_VREF_MV })}>{t("vrefReset")}</button>
@@ -422,6 +441,14 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
           <div className="settings-subsection">
             <h4>{t("vrefLimitMv")}</h4>
             <p className="service-muted">{t("vrefLimitWarn")}</p>
+            {strapState ? (
+              <p className={strapState === "loaded" || strapState === "unverified" ? "notice" : "field-hint"}>
+                {tv(`vrefStrapStatus_${strapState}`, {
+                  ceil: strapCeilingMv ?? "-",
+                  load: strapLoadNs !== null ? (strapLoadNs / 1000).toFixed(1) : "-",
+                })}
+              </p>
+            ) : null}
             <div className="field-grid">
               <div className="field">
                 <label>{t("vrefLimitInputLabel")}</label>

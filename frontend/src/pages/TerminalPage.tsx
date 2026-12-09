@@ -347,6 +347,8 @@ type BoardIoModalProps = {
   digitalHeading?: string;
   onApply?: (analogPins: number[], selectPins: number[]) => void | Promise<void>;
   applyDisabled?: boolean;
+  /** v2.0.F: the column on the GPIO45 boot strap (D13); choosing it caps Vref at 700 mV. */
+  strapSelectPin?: number | null;
 };
 
 export function BoardIoModal({
@@ -366,6 +368,7 @@ export function BoardIoModal({
   digitalHeading = DEFAULT_BOARD_PROFILE.digitalPinHeading,
   onApply,
   applyDisabled = false,
+  strapSelectPin = null,
 }: BoardIoModalProps) {
   const { t } = useI18n();
   const [selectedAnalogPins, setSelectedAnalogPins] = useState<number[]>(() => initialAnalogPins.length ? initialAnalogPins : defaultAnalogPins);
@@ -531,6 +534,11 @@ export function BoardIoModal({
                 <strong>{selectedSelectPins.join(",") || "-"}</strong>
               </div>
             </div>
+            {strapSelectPin !== null ? (
+              <p className={selectedSelectPins.includes(strapSelectPin) ? "notice" : "field-hint"}>
+                {t(selectedSelectPins.includes(strapSelectPin) ? "ioStrapPinSelected" : "ioStrapPinFree")}
+              </p>
+            ) : null}
             {supportsPinVisualizer && !pinArt ? (
               <div className="pin-table">
                 <div>
@@ -1003,6 +1011,7 @@ export function TerminalPage() {
           digitalPinSlots={boardProfile.digitalPinSlots}
           analogHeading={boardProfile.analogPinHeading}
           digitalHeading={boardProfile.digitalPinHeading}
+          strapSelectPin={boardProfile.strapSelectPin ?? null}
         />
       ) : null}
     </>

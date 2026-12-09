@@ -38,6 +38,8 @@ export type BoardProfile = {
   digitalPinSlots: BoardPinSlot[];
   analogPinHeading: string;
   digitalPinHeading: string;
+  /** v2.0.F: the select pin on the GPIO45 boot strap (D13). Choosing it caps Vref at 700 mV. */
+  strapSelectPin?: number;
 };
 
 // Older firmware reports these same boards as "VD-CTL/R ..." (before v1.8.0)
@@ -402,6 +404,7 @@ const V20F_PROFILE: BoardProfile = {
   supportsActionButtonSettings: true,
   powerUx: "local_button",
   overviewAsset: v20fOverviewAsset,
+  strapSelectPin: 45,
   analogPinOrder: V15F_ANALOG_PIN_SLOTS.map((pin) => pin.label),
   digitalPinOrder: V15F_DIGITAL_PIN_SLOTS.map((pin) => pin.label),
   analogPinSlots: V15F_ANALOG_PIN_SLOTS,
