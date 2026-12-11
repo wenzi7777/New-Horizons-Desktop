@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 import { BatteryStatusIndicator } from "../components/BatteryStatusIndicator";
 import { boardProfileForHardwareModel, displayHardwareModel } from "../lib/boardProfile";
 import { batteryIndicatorState } from "../lib/batteryProfile";
-import { isHubRelayed, useDevicesPolling, type NormalizedDevice } from "../lib/device";
+import { isHubRelayed, isUsbWired, useDevicesPolling, type NormalizedDevice } from "../lib/device";
 import { deviceClassName, statusDot } from "../lib/deviceStatus";
 import { magnetometerHint } from "../lib/magCalibration";
 import { magHintLabel } from "../components/magCalibration/MagnetometerPanel";
@@ -78,6 +78,7 @@ function renderDeviceCard(device: NormalizedDevice, t: (key: string) => string) 
               {deviceStateLabel(device, t)}
             </span>
             {isHubRelayed(device.raw) ? <span className="device-badge hub-relay">{t("deviceViaHub")}</span> : null}
+            {isUsbWired(device.raw) ? <span className="device-badge usb-wired" title={t("deviceViaUsbLong")}>{t("deviceViaUsb")}</span> : null}
             {device.devMode ? (
               <span className="device-badge dev-mode" title={t("devModeWarning")}>
                 {t("devModeBadge")}

@@ -188,7 +188,7 @@ GATEWAY_COMMANDS = {
 # provisioning). They are deliberately absent from the terminal allowlist --
 # users do not type them -- but they are real commands, so the existence
 # check has to know about them.
-INTERNAL_DEVICE_COMMANDS = {"set_transport", "set_wifi"}
+INTERNAL_DEVICE_COMMANDS = {"set_transport", "set_wifi", "wifi_scan"}
 
 KNOWN_DEVICE_COMMANDS = DEVICE_COMMAND_ALLOWLIST | INTERNAL_DEVICE_COMMANDS
 

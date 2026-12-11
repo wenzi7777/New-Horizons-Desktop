@@ -8,7 +8,7 @@ import { VrefPanel } from "../components/VrefPanel";
 import { V15F_HARDWARE_MODEL, V20F_HARDWARE_MODEL, boardProfileForHardwareModel, displayHardwareModel, manifestUrlForHardwareModel } from "../lib/boardProfile";
 import { actionButtonActionsForGesture, buildActionButtonCommand, normalizeActionButtonStatus, type ActionButtonAction, type ActionButtonGesture } from "../lib/actionButton";
 import { BATTERY_PRESETS, batteryCapacityChoiceFor, batteryIndicatorState, batteryLedThresholdValidationError, batteryPresetFor, type BatteryCapacityChoice, batteryProfileSetupRequired, batteryProfileValidationError, buildBatteryGaugeResyncCommand, buildBatteryLedThresholdCommand, buildBatteryProfileCommand, durationLabel, estimateBatteryTime, normalizeBatteryStatus, batteryRecognisedFromId } from "../lib/batteryProfile";
-import { isHubRelayed, normalizeDevice, relayDisplayName, updateTransferProgress, useDevicesPolling } from "../lib/device";
+import { isHubRelayed, isUsbWired, normalizeDevice, relayDisplayName, updateTransferProgress, useDevicesPolling } from "../lib/device";
 import { pollDeviceCommand, quietCommand, useDeviceCommand } from "../lib/deviceCommand";
 import { appHref } from "../lib/runtime";
 import { storageSnapshotFromDevice } from "../lib/storageStatus";
@@ -2025,7 +2025,9 @@ export function DeviceSettingsPage() {
     if (section === "overview") {
       const connectionSummary = hubRelayed
         ? t("deviceViaHubLong")
-        : device?.client_type || findme.gateway_id
+        : isUsbWired(device)
+          ? t("deviceViaUsbLong")
+          : device?.client_type || findme.gateway_id
           ? t("deviceViaRelayLong").replace("{relay}", relayDisplayName(device))
           : t("offline");
       const relayId = hubRelayed ? device?.gateway_id : findme.gateway_id;
@@ -2149,7 +2151,7 @@ export function DeviceSettingsPage() {
                 <MoreDetails label={t("settingsDetails")}>
                   <FactList
                     items={[
-                      [t("transport"), device?.transport_path ?? status.transport_path ?? "-"],
+                      [t("transport"), isUsbWired(device) ? t("deviceViaUsb") : device?.transport_path ?? status.transport_path ?? "-"],
                       [t("heartbeat"), findme.last_heartbeat_at ?? device?.last_heartbeat_at ?? status.last_heartbeat_at ?? "-"],
                       [t("heartbeatInterval"), findme.heartbeat_interval_ms ?? "-"],
                       [t("gatewayLastSuccess"), findmeUptimeLabel(findme.last_success_ms, t)],

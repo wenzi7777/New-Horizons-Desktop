@@ -9,7 +9,7 @@ import { DeviceBatteryChip } from "../components/DeviceBatteryChip";
 import { DevicePickCard } from "../components/DevicePickCard";
 import { deviceBatteryReadout } from "../lib/batteryProfile";
 import { boardProfileForHardwareModel, matrixPinLabels } from "../lib/boardProfile";
-import { isHubRelayed, normalizeDevice } from "../lib/device";
+import { isHubRelayed, isUsbWired, normalizeDevice } from "../lib/device";
 import { connectionRank } from "../lib/deviceStatus";
 import { fitProfileRect, profilePointToScreen, profilePointToWorld, type FittedProfileRect } from "../lib/profileLayout";
 import { cssColorForValue, valueRatio } from "../lib/pressureColor";
@@ -1548,6 +1548,7 @@ export function VisualizationPage() {
                   <span className={`status-pill viz-card-status ${badgeState}`}>{badgeLabel}</span>
                   <DeviceBatteryChip readout={batteryReadout} t={t} />
                   {isHubRelayed(device) ? <span className="device-badge hub-relay">{t("deviceViaHub")}</span> : null}
+                  {isUsbWired(device) ? <span className="device-badge usb-wired" title={t("deviceViaUsbLong")}>{t("deviceViaUsb")}</span> : null}
                   <button
                     className={`button compact ${isRecording ? "danger" : "primary"}`}
                     type="button"

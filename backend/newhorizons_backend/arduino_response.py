@@ -62,6 +62,9 @@ class ArduinoResponseMixin:
             default_ms = 3000
         elif command == "calibration_tare_capture":
             default_ms = 1000
+        elif command == "set_wifi":
+            # The device tries the new network (up to 8 s) before it answers.
+            return 12.0
         elif command == "rfb_measure":
             # Seven passes (find the size, then six Vref points), each waiting
             # for the op-amps; about 1.5 s on the bench, longer with more samples.

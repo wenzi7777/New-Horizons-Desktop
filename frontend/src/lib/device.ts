@@ -18,6 +18,11 @@ export function isHubRelayed(device: DeviceEntry | null | undefined): boolean {
   return device?.client_type === "hub";
 }
 
+/** Plugged into its relay (NH Studio / NH Pocket) by USB: readings may be noisier than on battery. */
+export function isUsbWired(device: { transport_path?: string } | null | undefined): boolean {
+  return device?.transport_path === "arduino_usb";
+}
+
 // The one display name for a relay (NH Studio / NH Pocket / NH Hub /
 // NH Gateway), by client_type; see lib/relayKind.ts.
 export { isAppRelay, isLegacyGateway, relayDisplayName, relayKind, type RelayKind } from "./relayKind";

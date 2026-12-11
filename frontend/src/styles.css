@@ -1116,6 +1116,12 @@ input:-webkit-autofill:focus {
   color: color-mix(in srgb, #34568f var(--ink), var(--text));
 }
 
+.device-badge.usb-wired {
+  border-color: #d0a24a;
+  background: color-mix(in srgb, #fbf1de var(--tint), var(--panel-solid));
+  color: color-mix(in srgb, #8f5f00 var(--ink), var(--text));
+}
+
 /* Developer mode: the debug port is open to the whole network. */
 .device-badge.dev-mode {
   border-color: #d9a441;
