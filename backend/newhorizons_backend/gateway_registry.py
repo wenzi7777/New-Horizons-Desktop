@@ -568,6 +568,9 @@ class GatewayRegistryMixin:
             "firmware_version": device.get("firmware_version"),
             "hardware_model": device.get("hardware_model"),
             "transport_path": device.get("transport_path"),
+            # "usb" while the device is on this relay's USB cable (its Wi-Fi
+            # off); "" otherwise, which also clears it once unplugged.
+            "link": str(device.get("link") or ""),
             "last_heartbeat_at": device.get("last_heartbeat_at"),
             "recording_enabled": device_uid in self._recording_enabled,
             "recording_error": self._recording_errors.get(device_uid, ""),

@@ -2026,7 +2026,7 @@ export function DeviceSettingsPage() {
       const connectionSummary = hubRelayed
         ? t("deviceViaHubLong")
         : isUsbWired(device)
-          ? t("deviceViaUsbLong")
+          ? t("deviceViaUsbLong").replace("{relay}", relayDisplayName(device))
           : device?.client_type || findme.gateway_id
           ? t("deviceViaRelayLong").replace("{relay}", relayDisplayName(device))
           : t("offline");

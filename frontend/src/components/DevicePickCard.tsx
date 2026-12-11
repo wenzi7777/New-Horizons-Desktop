@@ -4,7 +4,7 @@ import { DeviceBatteryChip } from "./DeviceBatteryChip";
 import type { DeviceEntry } from "../lib/api";
 import { deviceBatteryReadout } from "../lib/batteryProfile";
 import { boardProfileForHardwareModel, displayHardwareModel } from "../lib/boardProfile";
-import { isHubRelayed, isUsbWired, normalizeDevice, type NormalizedDevice } from "../lib/device";
+import { isHubRelayed, isUsbWired, relayDisplayName, normalizeDevice, type NormalizedDevice } from "../lib/device";
 import { connectionStateLabel, deviceClassName, statusDot } from "../lib/deviceStatus";
 
 // One device in a picker: the Visualization "add device view" dialog and the
@@ -56,7 +56,7 @@ export function DevicePickCard({
         </h3>
         <span className={`device-badge ${deviceClassName(device)}`}>{connectionStateLabel(device, t)}</span>
         {isHubRelayed(entry) ? <span className="device-badge hub-relay">{t("deviceViaHub")}</span> : null}
-        {isUsbWired(entry) ? <span className="device-badge usb-wired" title={t("deviceViaUsbLong")}>{t("deviceViaUsb")}</span> : null}
+        {isUsbWired(entry) ? <span className="device-badge usb-wired" title={t("deviceViaUsbLong").replace("{relay}", relayDisplayName(entry))}>{t("deviceViaUsb")}</span> : null}
         {device.devMode ? <span className="device-badge dev-mode">{t("devModeBadge")}</span> : null}
       </div>
       <div className="device-uid">{entry.device_uid}</div>

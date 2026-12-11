@@ -325,6 +325,10 @@ class GatewaySocketSession:
                 return
             payload.setdefault("gateway_id", self.gateway_id)
             payload.setdefault("transport_path", "gateway_wss")
+            # A relay marks a device on its USB cable link "usb"; any other
+            # relayed message means it is not (the status merge would
+            # otherwise keep the old value).
+            payload["link"] = "usb" if payload.get("link") == "usb" else ""
             self.service.register_gateway_device(device_uid, self.sender, gateway_id=self.gateway_id)
             self.service.record_gateway_status(device_uid, payload)
             self._maybe_push_time(device_uid, payload)

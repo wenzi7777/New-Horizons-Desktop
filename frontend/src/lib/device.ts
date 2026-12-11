@@ -18,9 +18,13 @@ export function isHubRelayed(device: DeviceEntry | null | undefined): boolean {
   return device?.client_type === "hub";
 }
 
-/** Plugged into its relay (NH Studio / NH Pocket) by USB: readings may be noisier than on battery. */
-export function isUsbWired(device: { transport_path?: string } | null | undefined): boolean {
-  return device?.transport_path === "arduino_usb";
+/**
+ * Plugged into its relay (NH Studio / NH Pocket) by USB, its Wi-Fi off:
+ * readings may be noisier than on battery. The relay reports `link: "usb"`
+ * for it (in its device list and on the device's own messages).
+ */
+export function isUsbWired(device: { link?: string } | null | undefined): boolean {
+  return device?.link === "usb";
 }
 
 // The one display name for a relay (NH Studio / NH Pocket / NH Hub /

@@ -1259,6 +1259,8 @@ class NewHorizonsService(
             "mode": payload.get("mode") or payload.get("runtime", {}).get("mode"),
             "transport_mode": payload.get("runtime", {}).get("transport", {}).get("mode"),
             "transport_path": payload.get("transport_path"),
+            # "usb": on its relay's USB cable (Studio / Pocket); "" clears it.
+            "link": payload.get("link"),
             "gateway_connected": payload.get("gateway_connected"),
             "protocol": payload.get("protocol"),
             "firmware_version": payload.get("firmware_version"),

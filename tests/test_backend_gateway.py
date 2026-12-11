@@ -259,6 +259,29 @@ class IndependentNewHorizonsTest(unittest.TestCase):
         self.assertEqual(sent[-1]["device_uid"], "3CDC7545CCD0")
         self.assertEqual(sent[-1]["payload"]["command"], "memory_status")
 
+    def test_relay_reports_usb_wired_device_and_clears_it_when_unplugged(self):
+        service = NewHorizonsService(mock_mode=False)
+        service.register_gateway("studio-0a0b0c0d", lambda _m: None, {"gateway_name": "NH Studio", "client_type": "studio"})
+
+        def summary(link):
+            service.record_gateway_summary("studio-0a0b0c0d", {
+                "state": {"devices": [{"device_uid": "3CDC7545CCD0", "connected": True, "findme_state": "attached", "link": link}]},
+            })
+
+        def device():
+            return next(d for d in service.list_devices() if d["device_uid"] == "3CDC7545CCD0")
+
+        summary("usb")
+        self.assertEqual(device()["link"], "usb")
+        # Unplugged: back on the same relay over Wi-Fi.
+        summary("")
+        self.assertEqual(device()["link"], "")
+        # A relayed status keeps or clears it.
+        service.record_gateway_status("3CDC7545CCD0", {"device_uid": "3CDC7545CCD0", "link": "usb"})
+        self.assertEqual(device()["link"], "usb")
+        service.record_gateway_status("3CDC7545CCD0", {"device_uid": "3CDC7545CCD0", "link": ""})
+        self.assertEqual(device()["link"], "")
+
     def test_gateway_summary_arduino_peer_registers_direct_tcp_control(self):
         service = NewHorizonsService(mock_mode=False)
         sent = []

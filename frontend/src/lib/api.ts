@@ -12,6 +12,8 @@ export type DeviceEntry = {
   mode?: "normal" | "maintenance" | "safe_maintenance" | string;
   transport_mode?: string;
   transport_path?: string;
+  /** "usb" while the device is on its relay's USB cable (its Wi-Fi off). */
+  link?: string;
   matrix_shape?: { rows: number; cols: number };
   logging?: { enabled?: boolean; capacity?: string; serial?: string };
   services?: Record<string, unknown>[];
