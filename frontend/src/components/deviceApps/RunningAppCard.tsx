@@ -93,13 +93,6 @@ export function RunningAppCard({
             ) : null}
           </span>
         </div>
-        <AppSwitch
-          checked
-          disabled={disabled}
-          pending={pending}
-          label={t("appsTurnOff").replace("{app}", app.name)}
-          onChange={() => onToggle()}
-        />
       </header>
 
       <div className={`apps-card-preview${drawsOled || ledRequest || strip ? "" : " empty"}`}>
@@ -143,6 +136,17 @@ export function RunningAppCard({
           <span className="app-pill danger" title={t("appDegradedHint")}>{t("appDegraded")}</span>
         ) : null}
       </footer>
+
+      {/* Its own row: a menu + Apply does not fit beside the name in a 230 px card. */}
+      <div className="apps-card-actions">
+        <AppSwitch
+          checked
+          disabled={disabled}
+          pending={pending}
+          label={t("appsTurnOff").replace("{app}", app.name)}
+          onChange={() => onToggle()}
+        />
+      </div>
     </article>
   );
 }

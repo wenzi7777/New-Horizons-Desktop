@@ -12001,6 +12001,17 @@ button.cal-matrix-cell:active {
   cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-med) var(--ease-out);
 }
+/* No child may widen the card's single grid column past the card. */
+.apps-card > * {
+  min-width: 0;
+}
+.apps-card-actions .onoff-apply {
+  display: flex;
+}
+.apps-card-actions .onoff-apply > :first-child {
+  flex: 1;
+  min-width: 0;
+}
 .apps-card:hover {
   box-shadow: var(--shadow-md);
 }
