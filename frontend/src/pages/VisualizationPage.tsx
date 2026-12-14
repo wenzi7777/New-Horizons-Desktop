@@ -21,6 +21,7 @@ import { ImuHistory } from "../lib/imuView";
 import { ImuPanels } from "../components/ImuPanels";
 import { magCardText, magnetometerCardView } from "../lib/magCalibration";
 import { readingModeOf, readingModeText } from "../lib/readingMode";
+import { autoRangeOf, frameMaxOf, initialAutoRange, normalizeRangeChoice, stepAutoRange, type RangeChoice, type RangeUnit } from "../lib/autoRange";
 
 // Behind by this much, the recording card says so.
 const RECORDING_LAG_WARN_MS = 2000;
@@ -28,9 +29,29 @@ const RECORDING_LAG_WARN_MS = 2000;
 const COP_OFFSET = 250;
 const VIEW_STORAGE_KEY = "newhorizons.visualization.views.v1";
 const DEFAULT_RANGE = { min: 300, max: 3150 };
-// The first preset is the default. Anything else is "custom" and shows the
-// min/max inputs.
-const RANGE_PRESETS = [DEFAULT_RANGE, { min: 300, max: 4990 }];
+// 0–1500: conductance (µS) values are low, and start at 0 with no touch.
+const LOW_RANGE = { min: 0, max: 1500 };
+// NH Studio / Pocket keep the same list and order. Anything else is "custom"
+// and shows the min/max inputs. "Auto" (the default) follows the largest
+// value shown (lib/autoRange). The last choice is kept in localStorage.
+const RANGE_PRESETS = [DEFAULT_RANGE, { min: 300, max: 4990 }, LOW_RANGE];
+const RANGE_STORAGE_KEY = "newhorizons.visualization.range.v1";
+
+function loadRangeChoice(): RangeChoice {
+  try {
+    return normalizeRangeChoice(JSON.parse(window.localStorage.getItem(RANGE_STORAGE_KEY) ?? "null"));
+  } catch {
+    return "auto";
+  }
+}
+
+function saveRangeChoice(choice: RangeChoice) {
+  try {
+    window.localStorage.setItem(RANGE_STORAGE_KEY, JSON.stringify(choice));
+  } catch {
+    // Kept for this session only.
+  }
+}
 
 function presetIndexForRange(range: { min: number; max: number }) {
   return RANGE_PRESETS.findIndex((preset) => preset.min === range.min && preset.max === range.max);
@@ -1045,11 +1066,14 @@ export function VisualizationPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [addFilter, setAddFilter] = useState("");
   const [showCop, setShowCop] = useState(true);
-  const [range, setRange] = useState(DEFAULT_RANGE);
+  const [savedRange] = useState(loadRangeChoice);
+  const [range, setRange] = useState(() => (savedRange === "auto" ? autoRangeOf(initialAutoRange("mV")) : savedRange));
   // Custom stays open while typing, even when the numbers happen to match a preset.
-  const [customRange, setCustomRange] = useState(false);
+  const [customRange, setCustomRange] = useState(() => savedRange !== "auto" && presetIndexForRange(savedRange) < 0);
+  const [autoRange, setAutoRange] = useState(savedRange === "auto");
+  const autoRangeState = useRef(initialAutoRange("mV"));
   const rangePresetIndex = presetIndexForRange(range);
-  const rangeSelectValue = customRange || rangePresetIndex < 0 ? "custom" : String(rangePresetIndex);
+  const rangeSelectValue = autoRange ? "auto" : customRange || rangePresetIndex < 0 ? "custom" : String(rangePresetIndex);
   const [deviceFpsByDevice, setDeviceFpsByDevice] = useState<Record<string, number>>({});
   const [renderFpsByDevice, setRenderFpsByDevice] = useState<Record<string, number>>({});
   const [uiError, setUiError] = useState("");
@@ -1087,6 +1111,42 @@ export function VisualizationPage() {
     });
     return next;
   }, [items]);
+
+  // The last choice, for the next visit (auto's moving range is not saved).
+  const savedRangeKey = autoRange ? "auto" : `${range.min}-${range.max}`;
+  useEffect(() => {
+    if (!autoRange && !(range.max > range.min)) return;
+    saveRangeChoice(autoRange ? "auto" : range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedRangeKey]);
+
+  // "Auto": read the latest frames a few times a second; the page re-renders
+  // only when the range changes.
+  const rangeInputs = useRef({ views, devicesByUid });
+  rangeInputs.current = { views, devicesByUid };
+  useEffect(() => {
+    if (!autoRange) return undefined;
+    const tick = () => {
+      const latest = new Map(latestRef.current.map((item) => [normalizeUid(item.dn), item] as const));
+      const shown: { max: number | null; unit: RangeUnit }[] = [];
+      for (const view of rangeInputs.current.views) {
+        const uid = normalizeUid(view.deviceUid);
+        const item = latest.get(uid);
+        if (!item) continue;
+        const status = recordValue(rangeInputs.current.devicesByUid.get(uid)?.last_status);
+        shown.push({ max: frameMaxOf(item.p), unit: readingModeOf(item.range, status).unit });
+      }
+      if (!shown.length) return;
+      const unit: RangeUnit = shown.some((entry) => entry.unit === "uS") ? "uS" : "mV";
+      const max = frameMaxOf(shown.map((entry) => entry.max).filter((value): value is number => value !== null));
+      autoRangeState.current = stepAutoRange(autoRangeState.current, max, unit, Date.now());
+      const next = autoRangeOf(autoRangeState.current);
+      setRange((current) => (current.min === next.min && current.max === next.max ? current : next));
+    };
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [autoRange]);
 
   // Ten seconds of each device's IMU / magnetometer for the IMU panels
   // (lib/imuView.ts), fed from every new visualization frame.
@@ -1434,17 +1494,25 @@ export function VisualizationPage() {
               value={rangeSelectValue}
               onChange={(event) => {
                 if (event.target.value === "custom") {
+                  setAutoRange(false);
                   setCustomRange(true);
                   return;
                 }
                 setCustomRange(false);
+                if (event.target.value === "auto") {
+                  autoRangeState.current = initialAutoRange("mV");
+                  setAutoRange(true);
+                  return;
+                }
+                setAutoRange(false);
                 setRange(RANGE_PRESETS[Number(event.target.value)] ?? DEFAULT_RANGE);
               }}
             >
+              <option value="auto">{autoRange ? `${t("rangeAuto")} (${range.min} – ${range.max})` : t("rangeAuto")}</option>
               {RANGE_PRESETS.map((preset, index) => (
                 <option key={index} value={index}>
                   {preset.min} – {preset.max}
-                  {index === 0 ? ` (${t("rangeDefault")})` : ""}
+                  {index === 2 ? ` (${t("rangeLowConductance")})` : ""}
                 </option>
               ))}
               <option value="custom">{t("rangeCustom")}</option>
