@@ -11,7 +11,7 @@ Open `http://127.0.0.1:5051/newhorizons`.
 The LAN relay is a separate app. Start it from:
 
 ```bash
-cd ../New-Horizons-Gateway
+cd ../New-Horizons-Studio
 ./scripts/start.sh
 ```
 

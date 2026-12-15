@@ -28,7 +28,7 @@ PACKET_TEXT_PREFIX = "NHPKT1:"
 # manifest Gateways older than the channels know), beta reads
 # gateway-beta.json. A Gateway names its channel in hello; one that does not
 # is on stable.
-GATEWAY_MANIFEST_BASE_URL = "https://raw.githubusercontent.com/wenzi7777/New-Horizons-Gateway/main/releases/gateway"
+GATEWAY_MANIFEST_BASE_URL = "https://raw.githubusercontent.com/wenzi7777/New-Horizons-Studio/main/releases/gateway"
 DEFAULT_GATEWAY_MANIFEST_URL = GATEWAY_MANIFEST_BASE_URL + "-latest.json"
 GATEWAY_UPDATE_CHANNELS = ("stable", "beta")
 _LATEST_GATEWAY_VERSION_CACHE = {"value": "", "expires_at": 0.0}

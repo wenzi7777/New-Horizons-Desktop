@@ -29,7 +29,7 @@ cd /Users/nickxu/Documents/vd-ctl-r-os-lts/apps/newhorizons
 Gateway 目錄：
 
 ```text
-/Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Gateway
+/Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Studio
 ```
 
 Gateway 必須直接運行於設備所在 LAN 的 host，不能部署在 Docker Desktop。

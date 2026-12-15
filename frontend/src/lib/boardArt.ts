@@ -8,7 +8,7 @@
 // Every number comes from the boards' EasyEDA files (pcb/<board>/*.epro,
 // component boxes from the footprints' component-shape layer, FPC contacts
 // from their pads). A copy of NH Studio's @nhgw/host boardArt.ts
-// (New-Horizons-Gateway/ts/packages/host/src/boardArt.ts) with the board
+// (New-Horizons-Studio/ts/packages/host/src/boardArt.ts) with the board
 // lookup on lib/boardProfile.ts; change both together.
 
 import { boardProfileForHardwareModel, normalizeHardwareModel, type BoardPinSlot } from './boardProfile';

@@ -10,7 +10,7 @@ pieces, each carrying a slice of the reply's JSON text in ``data``:
   forwards each page as a ``device_result_chunk`` message.
 
 Both shapes reduce to (request_id, chunk, chunks, data), joined here.
-Ported from New-Horizons-Gateway/newhorizons_gateway/result_chunks.py.
+Ported from New-Horizons-Studio/newhorizons_gateway/result_chunks.py.
 """
 
 from __future__ import annotations

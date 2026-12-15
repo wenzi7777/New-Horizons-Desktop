@@ -18,7 +18,7 @@ const NAMES: Record<RelayKind, string> = {
   gateway: "NH Gateway (legacy)",
 };
 
-export const NH_STUDIO_DOWNLOAD_URL = "https://wenzi7777.github.io/New-Horizons-Gateway/";
+export const NH_STUDIO_DOWNLOAD_URL = "https://wenzi7777.github.io/New-Horizons-Studio/";
 
 export function relayKind(relay: RelayLike): RelayKind {
   const value = String(relay?.client_type ?? "").trim().toLowerCase();

@@ -1,4 +1,4 @@
-// Copy of New-Horizons-Gateway/ts/packages/host/src/flowPath.ts -- keep the two in sync.
+// Copy of New-Horizons-Studio/ts/packages/host/src/flowPath.ts -- keep the two in sync.
 // The "Illustrated" interface's path diagrams: which way power and data are
 // flowing right now, drawn as boxes on a small grid with the live path lit
 // (the way a printer shows which filament path is in use). Pure data; Studio,

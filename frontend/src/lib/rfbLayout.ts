@@ -5,7 +5,7 @@
 // export): component centres on the bottom layer, in mm from the board's
 // top-left corner as seen from the FRONT. RfbN's pad 2 is on ADCx_N_GPIO(N+1),
 // so RfbN belongs to analog pin A<N> = GPIO N+1. A copy of
-// New-Horizons-Gateway/ts/packages/host/src/rfbLayout.ts (NH Studio / Pocket);
+// New-Horizons-Studio/ts/packages/host/src/rfbLayout.ts (NH Studio / Pocket);
 // change both together.
 
 /** The v2.0.F board outline (mm). */

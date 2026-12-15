@@ -14,7 +14,7 @@ for arg in "$@"; do
     *)
       echo "Unknown option: ${arg}" >&2
       echo "Usage: $0 [--build]" >&2
-      echo "Gateway is a separate app. Start it from ../newhorizons-gateway." >&2
+      echo "Relays are separate apps (NH Studio). See ../New-Horizons-Studio." >&2
       exit 2
       ;;
   esac

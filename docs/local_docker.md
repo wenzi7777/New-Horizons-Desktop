@@ -20,7 +20,7 @@ http://127.0.0.1:5051/newhorizons
 Start the Gateway relay separately:
 
 ```bash
-cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Gateway
+cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Studio
 ./scripts/start.sh
 ```
 
@@ -53,7 +53,7 @@ returns a FindMe reject, and drops its UDP packets.
 Run this on the computer that is in the same LAN as the device:
 
 ```bash
-cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Gateway
+cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Studio
 export NEWHORIZONS_GATEWAY_SERVER_URL=ws://<backend-ip>:5051/newhorizons/gateway/ws
 ./scripts/start.sh
 ```
@@ -76,7 +76,7 @@ export NEWHORIZONS_GATEWAY_SERVER_URL=wss://isensing-s1.u-aizu.ac.jp/newhorizons
 cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Desktop
 docker compose down
 
-cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Gateway
+cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Studio
 ./scripts/stop.sh
 ```
 

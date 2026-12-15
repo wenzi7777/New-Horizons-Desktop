@@ -25,7 +25,7 @@ cd /Users/nickxu/Documents/vd-ctl-r-os-lts/apps/newhorizons
 在 host 啟動 Gateway 中繼 app：
 
 ```bash
-cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Gateway
+cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Studio
 ./scripts/start.sh
 ```
 
@@ -66,7 +66,7 @@ docker compose down
 停止 Gateway：
 
 ```bash
-cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Gateway
+cd /Users/nickxu/Documents/vd-ctl-r-os-lts/New-Horizons-Studio
 ./scripts/stop.sh
 ```
 
