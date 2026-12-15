@@ -42,6 +42,8 @@ export type DeviceEntry = {
   last_result?: Record<string, unknown> | null;
   latest_sample?: VisualizationEntry;
   recording_enabled?: boolean;
+  // When the recording in progress started (server epoch ms); null otherwise.
+  recording_started_at_ms?: number | null;
   recording_error?: string;
   // Stop was pressed while frames were still queued: they are being written
   // up to that moment (backend recording_session.py).

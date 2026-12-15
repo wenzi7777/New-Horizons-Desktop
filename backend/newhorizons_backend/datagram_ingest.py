@@ -198,10 +198,12 @@ class DatagramIngestMixin:
                 error = str(exc)
                 with self._lock:
                     self._recording_enabled.discard(device_uid)
+                    self._recording_started_at_ms.pop(device_uid, None)
                     finished = self._pop_recording_locked(device_uid)
                     self._recording_errors[device_uid] = error
                     if device_uid in self._devices:
                         self._devices[device_uid]["recording_enabled"] = False
+                        self._devices[device_uid]["recording_started_at_ms"] = None
                         self._devices[device_uid]["recording_error"] = error
                 if finished is not None:
                     finished.finish("write_error: " + error)
@@ -236,6 +238,7 @@ class DatagramIngestMixin:
                 merged["last_status"] = latest_status
                 self._latest_status[device_uid] = latest_status
             merged["recording_enabled"] = device_uid in self._recording_enabled
+            merged["recording_started_at_ms"] = self._recording_started_at_locked(device_uid)
             if device_uid in self._recording_errors:
                 merged["recording_error"] = self._recording_errors[device_uid]
             if merged.get("mode"):

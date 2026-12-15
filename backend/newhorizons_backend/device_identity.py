@@ -102,6 +102,7 @@ class DeviceIdentityMixin:
             self._pending_commands.pop(alias, None)
             self._recording_errors.pop(alias, None)
             self._recording_enabled.discard(alias)
+            self._recording_started_at_ms.pop(alias, None)
             self._device_id_to_uid[self._normalize_uid(alias)] = device_uid
         return True
 

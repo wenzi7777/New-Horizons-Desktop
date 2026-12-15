@@ -147,6 +147,10 @@ class NewHorizonsService(
         self._mock_packages: dict[str, list[dict[str, Any]]] = {}
         self._recording_enabled: set[str] = set()
         self._recording_errors: dict[str, str] = {}
+        # When each recording in _recording_enabled was started (epoch ms,
+        # server clock): the UI's elapsed-time counter. Kept in step with
+        # _recording_enabled; a repeated start keeps the first time.
+        self._recording_started_at_ms: dict[str, int] = {}
         # App event capture (app_event_capture.py), per device: the highest
         # event sequence handled; an event held back because its frame has
         # not been recorded yet (its seq, since when); the sequences written
@@ -260,6 +264,8 @@ class NewHorizonsService(
         with self._lock:
             recording_uids = list(self._recording_sessions)
             self._recording_enabled.difference_update(recording_uids)
+            for device_uid in recording_uids:
+                self._recording_started_at_ms.pop(device_uid, None)
         for device_uid in recording_uids:
             self._finish_recording(device_uid, "server_stopped")
         if stale_timer is not None:
@@ -480,19 +486,24 @@ class NewHorizonsService(
         with self._lock:
             session = self._recording_sessions.get(device_uid)
             if enabled:
+                restarted = False
                 if session is not None and session.draining:
                     # Started again while the last recording was still writing
                     # its queued frames: that one ends here, as it is.
                     ended.append(self._pop_recording_locked(device_uid))
                     session = None
+                    restarted = True
                 if session is None:
                     self._csv_frame_clocks.pop(device_uid, None)
                     self._reset_app_event_state(device_uid)
+                if restarted or device_uid not in self._recording_enabled:
+                    self._recording_started_at_ms[device_uid] = int(time.time() * 1000)
                 self._recording_enabled.add(device_uid)
                 self._recording_errors.pop(device_uid, None)
                 needs_status = not status_is_full(self._latest_status.get(device_uid) or {})
             else:
                 self._recording_enabled.discard(device_uid)
+                self._recording_started_at_ms.pop(device_uid, None)
                 self._recording_errors.pop(device_uid, None)
                 needs_status = False
                 if session is not None and not session.draining:
@@ -503,13 +514,16 @@ class NewHorizonsService(
                     ended.append(self._pop_recording_locked(device_uid))
                     self._reset_app_event_state(device_uid)
             finishing = drain_wait is not None
+            started_at_ms = self._recording_started_at_ms.get(device_uid) if enabled else None
             if device_uid in self._devices:
                 self._devices[device_uid]["recording_enabled"] = enabled
+                self._devices[device_uid]["recording_started_at_ms"] = started_at_ms
                 self._devices[device_uid]["recording_finishing"] = finishing
                 self._devices[device_uid].pop("recording_error", None)
             result = {
                 "device_uid": device_uid,
                 "enabled": enabled,
+                "started_at_ms": started_at_ms,
                 "finishing": finishing,
             }
         for done in ended:
@@ -567,6 +581,13 @@ class NewHorizonsService(
         except Exception:
             # Offline or booting: the meta fills in from the next status.
             pass
+
+    def _recording_started_at_locked(self, device_uid: str) -> int | None:
+        """When the recording in progress started (epoch ms), or None. Call
+        with the lock held."""
+        if device_uid not in self._recording_enabled:
+            return None
+        return self._recording_started_at_ms.get(device_uid)
 
     def recording_enabled(self, device_uid: str) -> bool:
         device_uid = self._resolve_known_device_uid(device_uid)
@@ -1280,6 +1301,7 @@ class NewHorizonsService(
             "last_status": self._latest_status.get(device_uid),
             "last_result": self._latest_result.get(device_uid),
             "recording_enabled": device_uid in self._recording_enabled,
+            "recording_started_at_ms": self._recording_started_at_locked(device_uid),
             "recording_error": self._recording_errors.get(device_uid, ""),
         }
 
@@ -1334,6 +1356,7 @@ class NewHorizonsService(
         result["display_name"] = nickname or device_name
         result["device_group"] = device_group
         result["recording_enabled"] = str(result.get("device_uid") or "") in self._recording_enabled
+        result["recording_started_at_ms"] = self._recording_started_at_locked(str(result.get("device_uid") or ""))
         result["recording_error"] = self._recording_errors.get(str(result.get("device_uid") or ""), "")
         return result
 

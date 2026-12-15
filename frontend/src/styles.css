@@ -3306,6 +3306,35 @@ input:-webkit-autofill:focus {
   font-size: 12px;
 }
 
+.recording-elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.recording-elapsed-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: recording-elapsed-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes recording-elapsed-pulse {
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-elapsed-dot { animation: none; }
+}
+
 .viz-card-remove {
   min-width: 28px;
   color: var(--text-muted);

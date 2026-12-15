@@ -573,6 +573,7 @@ class GatewayRegistryMixin:
             "link": str(device.get("link") or ""),
             "last_heartbeat_at": device.get("last_heartbeat_at"),
             "recording_enabled": device_uid in self._recording_enabled,
+            "recording_started_at_ms": self._recording_started_at_locked(device_uid),
             "recording_error": self._recording_errors.get(device_uid, ""),
         }
         runtime = device.get("runtime") if isinstance(device.get("runtime"), dict) else {}

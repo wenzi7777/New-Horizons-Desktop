@@ -282,6 +282,7 @@ function handleMessage(message: Record<string, unknown>) {
       mergeDevice({
         device_uid: deviceUid,
         recording_enabled: enabled,
+        recording_started_at_ms: enabled && typeof message.started_at_ms === "number" ? message.started_at_ms : null,
         recording_error: errorText,
         recording_finishing: Boolean(message.finishing),
       } as DeviceEntry);

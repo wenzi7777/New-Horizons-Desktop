@@ -7,6 +7,7 @@ import { api, type DeviceEntry, type ProfileListEntry, type VisualizationEntry }
 import { streamSensorLabel } from "../lib/sensorLabel";
 import { DeviceBatteryChip } from "../components/DeviceBatteryChip";
 import { DevicePickCard } from "../components/DevicePickCard";
+import { RecordingElapsed } from "../components/RecordingElapsed";
 import { deviceBatteryReadout } from "../lib/batteryProfile";
 import { boardProfileForHardwareModel, matrixPinLabels } from "../lib/boardProfile";
 import { isHubRelayed, isUsbWired, relayDisplayName, normalizeDevice } from "../lib/device";
@@ -1575,6 +1576,7 @@ export function VisualizationPage() {
           const maxPressure = values.length ? Math.max(...values) : 0;
           const isRecording = Boolean(recording[deviceUid] ?? device?.recording_enabled);
           const isFinishing = !isRecording && Boolean(device?.recording_finishing);
+          const recordingStartedAtMs = isRecording ? device?.recording_started_at_ms ?? null : null;
           // The server falling behind the stream: shown so a short recording
           // is never a surprise (backend recording_session.py).
           const recordingLagMs = isRecording ? Number(item?.recording_lag_ms ?? 0) : 0;
@@ -1617,6 +1619,7 @@ export function VisualizationPage() {
                   <DeviceBatteryChip readout={batteryReadout} t={t} />
                   {isHubRelayed(device) ? <span className="device-badge hub-relay">{t("deviceViaHub")}</span> : null}
                   {isUsbWired(device) ? <span className="device-badge usb-wired" title={t("deviceViaUsbLong").replace("{relay}", relayDisplayName(device))}>{t("deviceViaUsb")}</span> : null}
+                  {recordingStartedAtMs !== null ? <RecordingElapsed startedAtMs={recordingStartedAtMs} /> : null}
                   <button
                     className={`button compact ${isRecording ? "danger" : "primary"}`}
                     type="button"
