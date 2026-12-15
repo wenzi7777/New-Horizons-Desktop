@@ -5,6 +5,7 @@ import { rsSpreadFraction, summarizeSweep, sweepCsv, sweepRsProblem, type SweepC
 import { rfbBoard, rfbRowPin } from "../lib/rfbLayout";
 import { RfbBoardMap } from "./RfbBoardMap";
 import { Select } from "./Select";
+import { Toggle } from "./Switch";
 import { ChoiceSegment } from "./callout/ChoiceSegment";
 
 // v2.0.F: the Vref DAC, the calibration switch, the measured Rfb per row, the
@@ -121,7 +122,8 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   // v2.9: what holds auto range down, and how far the table reaches.
   const autoCeilingBy = typeof range.auto_ceiling_by === "string" ? range.auto_ceiling_by : null;
   const calTableTopMv = num(range.cal_table_top_mv);
-  // v2.11: auto range's rule and same-frame re-reads (set_range auto_policy).
+  // v2.11: same-frame re-reads (set_range auto_policy). Only the v2 rule is
+  // offered; Apply also brings a device left on the legacy rule back to v2.
   const autoPolicy = range.auto_policy && typeof range.auto_policy === "object" ? (range.auto_policy as Record<string, unknown>) : null;
   const ruleNow: "v2" | "legacy" = autoPolicy?.rule === "legacy" ? "legacy" : "v2";
   const hdrNow = autoPolicy?.hdr !== false;
@@ -157,9 +159,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const [sweepSolderedRfb, setSweepSolderedRfb] = useState("");
   const [sweep, setSweep] = useState<SweepResult | null>(null);
 
-  const [ruleDraft, setRuleDraft] = useState<"v2" | "legacy">(ruleNow);
   const [hdrDraft, setHdrDraft] = useState(hdrNow);
-  useEffect(() => { setRuleDraft(ruleNow); }, [ruleNow]);
   useEffect(() => { setHdrDraft(hdrNow); }, [hdrNow]);
   useEffect(() => { setLeakDraft(leakNow); }, [leakNow]);
   useEffect(() => { setModeDraft(modeNow); }, [modeNow]);
@@ -395,25 +395,15 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <>
               <div className="field-grid">
                 <div className="field">
-                  <label>{t("autoPolicyRule")}</label>
-                  <Select value={ruleDraft} disabled={working} aria-label={t("autoPolicyRule")} onChange={(event) => setRuleDraft(event.target.value === "legacy" ? "legacy" : "v2")}>
-                    <option value="v2">{t("autoPolicyRule_v2")}</option>
-                    <option value="legacy">{t("autoPolicyRule_legacy")}</option>
-                  </Select>
-                </div>
-                <div className="field">
                   <label>{t("autoPolicyHdr")}</label>
-                  <Select value={hdrDraft ? "on" : "off"} disabled={working || ruleDraft === "legacy"} aria-label={t("autoPolicyHdr")} onChange={(event) => setHdrDraft(event.target.value === "on")}>
-                    <option value="on">{t("onOffOn")}</option>
-                    <option value="off">{t("onOffOff")}</option>
-                  </Select>
+                  <Toggle checked={hdrDraft} disabled={working} label={t("autoPolicyHdr")} onChange={setHdrDraft} />
                 </div>
                 <div className="field settings-field-action">
                   <button
                     className="button"
                     type="button"
-                    disabled={working || (ruleDraft === ruleNow && hdrDraft === hdrNow)}
-                    onClick={() => void send("set_range", t("rangeApply"), { auto_policy: { rule: ruleDraft, hdr: hdrDraft } })}
+                    disabled={working || (ruleNow === "v2" && hdrDraft === hdrNow)}
+                    onClick={() => void send("set_range", t("rangeApply"), { auto_policy: { rule: "v2", hdr: hdrDraft } })}
                   >
                     {t("rangeApply")}
                   </button>
@@ -479,10 +469,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <div className="field-grid">
               <div className="field">
                 <label>{t("rangeLeak")}</label>
-                <Select value={leakDraft ? "on" : "off"} disabled={working} aria-label={t("rangeLeak")} onChange={(event) => setLeakDraft(event.target.value === "on")}>
-                  <option value="on">{t("onOffOn")}</option>
-                  <option value="off">{t("onOffOff")}</option>
-                </Select>
+                <Toggle checked={leakDraft} disabled={working} label={t("rangeLeak")} onChange={setLeakDraft} />
               </div>
               <div className="field settings-field-action">
                 <button className="button" type="button" disabled={working || leakDraft === leakNow} onClick={() => void send("set_range", t("rangeApply"), { leak_comp: leakDraft })}>{t("rangeApply")}</button>

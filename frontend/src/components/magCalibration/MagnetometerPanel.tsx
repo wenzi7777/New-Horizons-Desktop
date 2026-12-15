@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Compass } from "lucide-react";
 import { Select } from "../Select";
+import { Toggle } from "../Switch";
 import { ConfirmModal } from "../ConfirmModal";
 import { MAG_CAL_INTERVAL_CHOICES, calibrationDue, magnetometerHint, type MagCalibrationStatus } from "../../lib/magCalibration";
 import { MagCalibrationWizard, magModeLabel, type MagRun } from "./MagCalibrationWizard";
@@ -175,10 +176,7 @@ export function MagnetometerPanel({
               </p>
             </div>
             <div className="settings-row-controls">
-              <Select value={enabledDraft} disabled={disabled || busy} onChange={(event) => setEnabledDraft(event.target.value)} aria-label={t("magnetometer")}>
-                <option value="on">{t("magOn")}</option>
-                <option value="off">{t("magOff")}</option>
-              </Select>
+              <Toggle checked={enabledDraft === "on"} disabled={disabled || busy} label={t("magnetometer")} onChange={(on) => setEnabledDraft(on ? "on" : "off")} />
               <Select value={intervalDraft} disabled={disabled || busy} onChange={(event) => setIntervalDraft(event.target.value)} aria-label={t("magCalInterval")}>
                 {MAG_CAL_INTERVAL_CHOICES.map((days) => (
                   <option key={days} value={String(days)}>{days === 0 ? t("magCalIntervalNever") : t("magCalIntervalDays").replace("{n}", String(days))}</option>

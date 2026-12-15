@@ -32,7 +32,7 @@ import { compareVersionCores, normalizeUpdateChannel, waitingForStableToCatchUp,
 import { Battery, Check, CircleOff, Cpu, Gauge, Grid3x3, Lightbulb, Power, TriangleAlert, Wifi, WifiOff, X } from "lucide-react";
 import { Markdown } from "../components/Markdown";
 import { Select, type SelectChangeEvent } from "../components/Select";
-import { SwitchRow } from "../components/Switch";
+import { SwitchRow, Toggle } from "../components/Switch";
 import { ChoiceSegment } from "../components/callout/ChoiceSegment";
 
 // Spike-validated (firmware/spikes/README.md's "PHY rate config" section,
@@ -2420,10 +2420,7 @@ export function DeviceSettingsPage() {
                 <div className="field-grid">
                   <div className="field">
                     <label>{t("externalLedMode")}</label>
-                    <Select value={externalLedMode} onChange={(event) => setExternalLedMode(event.target.value)}>
-                      <option value="off">{t("indicatorMode_off")}</option>
-                      <option value="enabled">{t("indicatorMode_enabled")}</option>
-                    </Select>
+                    <Toggle checked={externalLedMode === "enabled"} label={t("externalLedMode")} onChange={(on) => setExternalLedMode(on ? "enabled" : "off")} />
                   </div>
                   <div className="field">
                     <label>{t("externalLedPreset")}</label>
