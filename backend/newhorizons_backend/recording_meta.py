@@ -37,8 +37,14 @@ properly::
                         send each cell's conductance in µS (output_unit "uS")
                         from the measured rfb_ohm / offset_mv, rows whose
                         rfb_status is not "ok" reading 0. Each frame's own
-                        unit, Vref and clipped rows are in the sample file's
-                        range_unit / vref_mv / saturated_rows columns.
+                        unit, Vref and clipped rows (under auto range v2:
+                        rows with an out-of-range cell) are in the sample
+                        file's range_unit / vref_mv / saturated_rows columns;
+                        auto range v2's same-frame re-reads in hdr_levels
+                        (the re-read levels' Vrefs, "330;100") and cell_codes
+                        (2 bits a cell, packed as on the wire, hex: 0 frame
+                        Vref, 1/2 re-read at that level, 3 out of range, a
+                        lower bound), both empty when nothing was re-read.
     battery_at_start {soc_percent, vbat_mv}
     status_received_at  when the status the fields above came from arrived;
                         null = no full status yet (fields filled in later)

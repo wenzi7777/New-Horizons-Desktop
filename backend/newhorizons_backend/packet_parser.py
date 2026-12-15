@@ -8,6 +8,7 @@ from .wire import (
     BATTERY_BYTES_V5,
     EXT_APP_EVENT,
     EXT_RANGE,
+    EXT_RANGE_CELLS,
     FLAG_BATTERY,
     FLAG_EPOCH_VALID,
     FLAG_EXTENSIONS,
@@ -20,7 +21,11 @@ from .wire import (
     MAG_BYTES,
     PACKET_MAGIC as MAGIC,
     PACKET_VERSION_V5 as ARDUINO_PACKET_VERSION_V5,
+    RANGE_CELLS_MAX_LEVELS,
+    RANGE_DECISION_MASK,
+    RANGE_DECISION_SHIFT,
     RANGE_FLAG_AUTO,
+    RANGE_FLAG_HDR,
     RANGE_TLV_LEN,
     RANGE_UNIT_MV,
     RANGE_UNIT_US,
@@ -138,19 +143,45 @@ def decode_range(value: bytes) -> dict[str, Any] | None:
         "auto": bool(flags & RANGE_FLAG_AUTO),
         "vref_mv": int(vref_mv),
         "saturated_rows": int(saturated_rows),
+        # Auto range v2: heavy cells re-read in this frame (range_cells says
+        # which), and the move after this frame (0 hold, 1 clip drop, 2 early
+        # drop, 3 raise).
+        "hdr": bool(flags & RANGE_FLAG_HDR),
+        "decision": int((flags & RANGE_DECISION_MASK) >> RANGE_DECISION_SHIFT),
     }
 
 
-def _extension_is_known(item: dict[str, Any]) -> bool:
+def decode_range_cells(value: bytes, cell_count: int) -> dict[str, Any] | None:
+    """The range_cells TLV (auto range v2, spec/PROTOCOL.md 3.1): the re-read
+    levels' Vrefs and a 2-bit code per cell (0 frame Vref, 1/2 re-read at that
+    level, 3 out of range), or None when it is not one exactly for
+    `cell_count` cells."""
+    if len(value) < 1 or cell_count < 0:
+        return None
+    levels = value[0]
+    if levels < 1 or levels > RANGE_CELLS_MAX_LEVELS:
+        return None
+    code_bytes = (cell_count + 3) // 4
+    if len(value) != 1 + 2 * levels + code_bytes:
+        return None
+    levels_mv = [int(struct.unpack_from("<H", value, 1 + 2 * index)[0]) for index in range(levels)]
+    packed = value[1 + 2 * levels:]
+    codes = [(packed[index // 4] >> (2 * (index % 4))) & 3 for index in range(cell_count)]
+    return {"levels_mv": levels_mv, "codes": codes}
+
+
+def _extension_is_known(item: dict[str, Any], cell_count: int) -> bool:
     if item["type"] == EXT_APP_EVENT:
         return decode_app_event(item["value"]) is not None
     if item["type"] == EXT_RANGE:
         return decode_range(item["value"]) is not None
+    if item["type"] == EXT_RANGE_CELLS:
+        return decode_range_cells(item["value"], cell_count) is not None
     return False
 
 
-def _extensions_are_known(extensions: list[dict[str, Any]]) -> bool:
-    return bool(extensions) and all(_extension_is_known(item) for item in extensions)
+def _extensions_are_known(extensions: list[dict[str, Any]], cell_count: int) -> bool:
+    return bool(extensions) and all(_extension_is_known(item, cell_count) for item in extensions)
 
 
 def _v5_fixed_trailer_len(flags: int) -> int:
@@ -172,7 +203,7 @@ def _infer_sensor_count_with_extensions(flags: int, payload: bytes) -> int:
             extensions = _parse_extensions(tail)
         except PacketParseError:
             continue
-        if _extensions_are_known(extensions):
+        if _extensions_are_known(extensions, count):
             candidates.append(count)
             if len(candidates) > 1:
                 raise PacketParseError("sensor_count_ambiguous")
@@ -322,6 +353,14 @@ def parse_binary_packet(payload: bytes, sensor_count: int | None = None, device_
         "range": next(
             (decoded for decoded in (decode_range(item["value"]) for item in extensions if item["type"] == EXT_RANGE)
              if decoded is not None),
+            None,
+        ),
+        # Auto range v2: which cells were re-read / out of range (only in
+        # frames where some were); None otherwise.
+        "range_cells": next(
+            (decoded for decoded in (
+                decode_range_cells(item["value"], int(sensor_count)) for item in extensions if item["type"] == EXT_RANGE_CELLS
+            ) if decoded is not None),
             None,
         ),
         "flags": int(flags),

@@ -121,6 +121,10 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   // v2.9: what holds auto range down, and how far the table reaches.
   const autoCeilingBy = typeof range.auto_ceiling_by === "string" ? range.auto_ceiling_by : null;
   const calTableTopMv = num(range.cal_table_top_mv);
+  // v2.11: auto range's rule and same-frame re-reads (set_range auto_policy).
+  const autoPolicy = range.auto_policy && typeof range.auto_policy === "object" ? (range.auto_policy as Record<string, unknown>) : null;
+  const ruleNow: "v2" | "legacy" = autoPolicy?.rule === "legacy" ? "legacy" : "v2";
+  const hdrNow = autoPolicy?.hdr !== false;
   const knownRows = num(range.rfb_known_rows) ?? 0;
   // Firmware with the per-Vref calibration table reports cal_table_rows; older
   // firmware computes conductance from Rfb alone, so there Rfb is enough.
@@ -153,6 +157,10 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const [sweepSolderedRfb, setSweepSolderedRfb] = useState("");
   const [sweep, setSweep] = useState<SweepResult | null>(null);
 
+  const [ruleDraft, setRuleDraft] = useState<"v2" | "legacy">(ruleNow);
+  const [hdrDraft, setHdrDraft] = useState(hdrNow);
+  useEffect(() => { setRuleDraft(ruleNow); }, [ruleNow]);
+  useEffect(() => { setHdrDraft(hdrNow); }, [hdrNow]);
   useEffect(() => { setLeakDraft(leakNow); }, [leakNow]);
   useEffect(() => { setModeDraft(modeNow); }, [modeNow]);
   useEffect(() => { if (currentMv !== null) setVrefDraft(String(currentMv)); }, [currentMv]);
@@ -382,6 +390,49 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
               <span>{tv("vrefAutoTableShort", { top: calTableTopMv, strap: strapCeilingMv })}</span>
               <button className="button" type="button" disabled={working} onClick={() => void measureRfb()}>{busy === "rfb_measure" ? t("running") : t("rfbMeasure")}</button>
             </div>
+          ) : null}
+          {autoPolicy ? (
+            <>
+              <div className="field-grid">
+                <div className="field">
+                  <label>{t("autoPolicyRule")}</label>
+                  <Select value={ruleDraft} disabled={working} aria-label={t("autoPolicyRule")} onChange={(event) => setRuleDraft(event.target.value === "legacy" ? "legacy" : "v2")}>
+                    <option value="v2">{t("autoPolicyRule_v2")}</option>
+                    <option value="legacy">{t("autoPolicyRule_legacy")}</option>
+                  </Select>
+                </div>
+                <div className="field">
+                  <label>{t("autoPolicyHdr")}</label>
+                  <Select value={hdrDraft ? "on" : "off"} disabled={working || ruleDraft === "legacy"} aria-label={t("autoPolicyHdr")} onChange={(event) => setHdrDraft(event.target.value === "on")}>
+                    <option value="on">{t("onOffOn")}</option>
+                    <option value="off">{t("onOffOff")}</option>
+                  </Select>
+                </div>
+                <div className="field settings-field-action">
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={working || (ruleDraft === ruleNow && hdrDraft === hdrNow)}
+                    onClick={() => void send("set_range", t("rangeApply"), { auto_policy: { rule: ruleDraft, hdr: hdrDraft } })}
+                  >
+                    {t("rangeApply")}
+                  </button>
+                </div>
+              </div>
+              <p className="field-hint">{t("autoPolicyHint")}</p>
+              {ruleNow === "v2" ? (
+                <p className="field-hint">
+                  {tv("autoPolicyStatus", {
+                    clip: num(range.auto_clip_drops) ?? 0,
+                    early: num(range.auto_early_drops) ?? 0,
+                    raise: num(range.auto_raises) ?? 0,
+                    hdr: num(range.hdr_frames) ?? 0,
+                    us: num(range.hdr_last_us) ?? 0,
+                    out: num(range.out_of_range_cells) ?? 0,
+                  })}
+                </p>
+              ) : null}
+            </>
           ) : null}
           {autoCeilingBy === "strap" && strapState && strapState !== "clear" ? (
             <p className={strapState === "loaded" || strapState === "unverified" ? "notice" : "field-hint"}>

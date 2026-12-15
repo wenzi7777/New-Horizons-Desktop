@@ -1125,6 +1125,22 @@ class NewHorizonsService(
         relay delay. Mirrors _csv_timestamp_ms()'s choice."""
         return "device" if isinstance(payload.get("device_epoch_ms"), int) else "received"
 
+    @staticmethod
+    def _csv_range_cells(range_cells: dict[str, Any] | None) -> tuple[str, str]:
+        """The hdr_levels / cell_codes columns of a frame (auto range v2):
+        the level Vrefs joined by ";", and the 2-bit cell codes packed as on
+        the wire (4 cells a byte from bit 0) in lowercase hex, "" when all 0."""
+        if range_cells is None:
+            return "", ""
+        levels = ";".join(str(int(level)) for level in range_cells.get("levels_mv") or [])
+        codes = [int(code) & 3 for code in range_cells.get("codes") or []]
+        if not any(codes):
+            return levels, ""
+        packed = bytearray((len(codes) + 3) // 4)
+        for index, code in enumerate(codes):
+            packed[index // 4] |= code << (2 * (index % 4))
+        return levels, packed.hex()
+
     def _write_csv_sample(self, device_uid: str, payload: dict[str, Any]) -> float | None:
         """Appends a frame to the device's recording, starting one if needed.
         Returns how far behind real time the recording is (ms), when the
@@ -1164,6 +1180,8 @@ class NewHorizonsService(
         include_raw = isinstance(raw_adc, list) and len(raw_adc) == len(pressures)
         # TIA-CTL v2.0.F says on every frame how it was read (packet_parser.decode_range).
         frame_range = payload.get("range") if isinstance(payload.get("range"), dict) else None
+        # Auto range v2: which cells were re-read at a lower Vref / out of range.
+        range_cells = payload.get("range_cells") if isinstance(payload.get("range_cells"), dict) else None
         timestamp = self._csv_timestamp_ms(payload, now)
         time_ref = self._csv_time_ref(payload)
         frame_seq = int(payload.get("frame_id") or 0)
@@ -1183,7 +1201,14 @@ class NewHorizonsService(
                 + ["time_ref"]
                 # v2.0.F only: this frame's unit (mV / uS), Vref and clipped
                 # rows (bit n = row n), since auto range moves Vref mid-recording.
-                + (["range_unit", "vref_mv", "saturated_rows"] if frame_range is not None else [])
+                # Auto range v2 (same frames): hdr_levels = the re-read levels'
+                # Vrefs ("330;100"), cell_codes = each cell's 2-bit code packed
+                # as on the wire, in hex; both empty when nothing was re-read.
+                + (
+                    ["range_unit", "vref_mv", "saturated_rows", "hdr_levels", "cell_codes"]
+                    if frame_range is not None
+                    else []
+                )
             )
 
         device_clock = time_ref == "device"
@@ -1199,6 +1224,7 @@ class NewHorizonsService(
             + [time_ref]
             + (
                 [frame_range.get("unit"), frame_range.get("vref_mv"), frame_range.get("saturated_rows")]
+                + list(self._csv_range_cells(range_cells))
                 if frame_range is not None
                 else []
             ),

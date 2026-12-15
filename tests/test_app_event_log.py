@@ -395,6 +395,16 @@ class RangeColumnTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["range_unit"], rows[0]["vref_mv"], rows[0]["saturated_rows"]), ("uS", "412", "4"))
         self.assertEqual(rows[0]["RawADC_3"], "3105.0")
+        # No re-reads in this frame: the auto range v2 columns are there, empty.
+        self.assertEqual((rows[0]["hdr_levels"], rows[0]["cell_codes"]), ("", ""))
+
+    @unittest.skipUnless(FIXTURE.exists(), "NewHorizonsOS-OTA not checked out alongside")
+    def test_an_hdr_frame_records_its_levels_and_cell_codes(self):
+        rows = self.record("range_hdr")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["range_unit"], rows[0]["vref_mv"], rows[0]["saturated_rows"]), ("uS", "2000", "2"))
+        # codes [0, 1, 0, 0, 2, 3], 2 bits a cell from bit 0 -> 0x04 0x0e
+        self.assertEqual((rows[0]["hdr_levels"], rows[0]["cell_codes"]), ("330;100", "040e"))
 
     @unittest.skipUnless(FIXTURE.exists(), "NewHorizonsOS-OTA not checked out alongside")
     def test_a_frame_without_the_tlv_has_no_range_columns(self):

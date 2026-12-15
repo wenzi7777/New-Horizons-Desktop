@@ -77,10 +77,16 @@ class FirmwarePacketFixtureTest(unittest.TestCase):
                 ]
                 self.assertEqual(parsed["app_events"], expected_events)
                 # The range TLV (v2.0.F) rides first; without it the levels are ADC mV.
+                # Its flags carry auto range v2's hdr bit and decision.
                 self.assertEqual(parsed["range"], expect.get("range"))
+                # range_cells (auto range v2) only in frames with re-read or
+                # out-of-range cells; its length depends on the cell count.
+                self.assertEqual(parsed["range_cells"], expect.get("range_cells"))
                 self.assertEqual(
                     len(parsed["extensions"]),
-                    len(expected_events) + (1 if expect.get("range") is not None else 0),
+                    len(expected_events)
+                    + (1 if expect.get("range") is not None else 0)
+                    + (1 if expect.get("range_cells") is not None else 0),
                 )
 
     def test_every_parsed_packet_is_json(self):
@@ -94,6 +100,28 @@ class FirmwarePacketFixtureTest(unittest.TestCase):
         case = next(case for case in self.fixture["packets"] if case["expect"].get("app_events"))
         parsed = parse_binary_packet(bytes.fromhex(case["hex"]), sensor_count=case["expect"]["point_count"])
         self.assertEqual([event["seq"] for event in parsed["app_events"]], [3, 4])
+
+    def test_range_cells_parses_with_a_known_sensor_count_too(self):
+        case = next(case for case in self.fixture["packets"] if case["expect"].get("range_cells"))
+        parsed = parse_binary_packet(bytes.fromhex(case["hex"]), sensor_count=case["expect"]["point_count"])
+        self.assertEqual(parsed["range_cells"], case["expect"]["range_cells"])
+        self.assertTrue(parsed["range"]["hdr"])
+
+
+class RangeCellsDecodeTest(unittest.TestCase):
+    def test_packing_and_rejections(self):
+        from newhorizons_backend.packet_parser import decode_range_cells
+
+        # 5 cells -> 2 bytes; cell i = (byte[i//4] >> 2*(i%4)) & 3
+        value = bytes([2, 0x4A, 0x01, 0x64, 0x00, 0b11100100, 0b00000001])
+        self.assertEqual(
+            decode_range_cells(value, 5),
+            {"levels_mv": [330, 100], "codes": [0, 1, 2, 3, 1]},
+        )
+        self.assertIsNone(decode_range_cells(value, 9))  # wrong length for the count
+        self.assertIsNone(decode_range_cells(bytes([3]) + value[1:] + b"\x00\x00", 5))  # levels > 2
+        self.assertIsNone(decode_range_cells(bytes([0, 0x00]), 4))  # levels < 1
+        self.assertIsNone(decode_range_cells(b"", 0))
 
 
 if __name__ == "__main__":
