@@ -19,6 +19,20 @@ function estimateLabel(readout: DeviceBatteryReadout, t: (key: string) => string
   }
 }
 
+// The estimate beside the percentage, so it shows without a hover: "3h 10m"
+// left, "full in 40m" while charging; nothing when there is no estimate.
+function inlineEstimate(readout: DeviceBatteryReadout, t: (key: string) => string): string {
+  if (readout.syncing) return "";
+  switch (readout.estimate.kind) {
+    case "remaining":
+      return durationLabel(readout.estimate.minutes);
+    case "until_full":
+      return `${t("batteryToFullShort")} ${durationLabel(readout.estimate.minutes)}`;
+    default:
+      return "";
+  }
+}
+
 export function DeviceBatteryChip({ readout, t }: DeviceBatteryChipProps) {
   // Boards without a MAX17048 fuel gauge keep the slot so cards stay aligned
   // across hardware, but say plainly that it is the board and not a failed read.
@@ -45,6 +59,7 @@ export function DeviceBatteryChip({ readout, t }: DeviceBatteryChipProps) {
       ? t("batteryUnknown")
       : `${Math.round(readout.socPercent)}%`;
   const warning = readout.lowBattery ? `${t("batteryLowWarning")}, ` : "";
+  const estimate = inlineEstimate(readout, t);
 
   return (
     <span
@@ -57,6 +72,11 @@ export function DeviceBatteryChip({ readout, t }: DeviceBatteryChipProps) {
         <BatteryStatusIndicator fillPercent={readout.socPercent} charging={readout.charging} ariaLabel="" />
       </span>
       <span aria-hidden="true">{percentLabel}</span>
+      {estimate ? (
+        <span className="visualization-battery-estimate" aria-hidden="true">
+          · {estimate}
+        </span>
+      ) : null}
     </span>
   );
 }

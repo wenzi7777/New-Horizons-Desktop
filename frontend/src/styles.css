@@ -3136,6 +3136,7 @@ input:-webkit-autofill:focus {
 
 .imu-axes > span {
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .imu-unit,
@@ -4152,6 +4153,13 @@ input:-webkit-autofill:focus {
 
 .visualization-battery-chip .battery-status-indicator {
   width: 22px;
+}
+
+.visualization-battery-estimate {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .visualization-battery-chip.unsupported {

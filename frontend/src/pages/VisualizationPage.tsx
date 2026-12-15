@@ -1707,8 +1707,13 @@ export function VisualizationPage() {
                   <span className="viz-card-shape" title={t("matrixShape")}>{matrix.rows} × {matrix.cols}</span>
                   <span className="viz-card-inline-stats">
                     <span title={t("samples")}>{String(item?.sn ?? "-")}</span>
-                    <span title="Device FPS / Render FPS">
-                      {(deviceFpsByDevice[deviceUid] ?? 0).toFixed(1)} / {(renderFpsByDevice[deviceUid] ?? 0).toFixed(1)} fps
+                    {/* Labelled, so "0.0 / 120.0" is not read as a target of 120:
+                        what the device sends, then what this page draws. */}
+                    <span title={t("fpsReceivedHint")}>
+                      {t("fpsReceived")} {(deviceFpsByDevice[deviceUid] ?? 0).toFixed(1)} fps
+                    </span>
+                    <span title={t("fpsRenderedHint")}>
+                      {t("fpsRendered")} {(renderFpsByDevice[deviceUid] ?? 0).toFixed(0)} fps
                     </span>
                     <span className="is-strong" title={hasEnabledCalibration ? t("maxCalibratedLevel") : "Max P"}>
                       Max {maxPressure.toFixed(2)}

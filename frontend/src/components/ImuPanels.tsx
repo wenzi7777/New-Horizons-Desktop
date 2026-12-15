@@ -69,17 +69,41 @@ function Trend({ history, k, now, label }: { history: ImuHistory; k: ImuKey; now
   );
 }
 
-/** x / y / z and the unit on one line, then `extra` (tilt, heading) after a dot. */
-function AxisValues({ v, digits, unit, extra, title }: { v: Vec3 | null; digits: number; unit: string; extra?: string; title?: string }) {
+/**
+ * x / y / z and the unit on one line, then `extra` (tilt, heading) after a dot.
+ * Every value keeps the width of its widest reading (`intDigits` before the
+ * point, a sign, `digits` after; `extraChars` for `extra`), so a number
+ * growing a minus sign or a digit never moves the rest onto a second line
+ * and back, which made the panels jump in height.
+ */
+function AxisValues({
+  v,
+  digits,
+  intDigits,
+  unit,
+  extra,
+  extraChars = 0,
+  title,
+}: {
+  v: Vec3 | null;
+  digits: number;
+  intDigits: number;
+  unit: string;
+  extra?: string;
+  extraChars?: number;
+  title?: string;
+}) {
+  // "X " + sign + integer part + "." + decimals.
+  const valueWidth = `${2 + 1 + intDigits + (digits > 0 ? 1 + digits : 0)}ch`;
   return (
     <span className="imu-axes" title={title}>
       {AXES.map((name, i) => (
-        <span key={name} style={{ color: IMU_AXIS_COLORS[i] }}>
+        <span key={name} style={{ color: IMU_AXIS_COLORS[i], minWidth: valueWidth }}>
           {name} {v ? (v[i] ?? 0).toFixed(digits) : "--"}
         </span>
       ))}
       <span className="imu-unit">{unit}</span>
-      {extra ? <span className="imu-unit">· {extra}</span> : null}
+      {extra ? <span className="imu-unit" style={{ minWidth: `${extraChars + 2}ch` }}>· {extra}</span> : null}
     </span>
   );
 }
@@ -167,7 +191,9 @@ export function ImuPanels({ history, now, labels, magStatus }: { history: ImuHis
         <AxisValues
           v={acc}
           digits={2}
+          intDigits={2}
           unit="g"
+          extraChars={12}
           extra={tilt ? `${tilt.rollDeg.toFixed(0)}° / ${tilt.pitchDeg.toFixed(0)}°` : "--"}
           title={`${labels.magnitude} ${acc ? vectorNorm(acc).toFixed(2) : "--"} g · ${labels.tilt}`}
         />
@@ -178,7 +204,7 @@ export function ImuPanels({ history, now, labels, magStatus }: { history: ImuHis
           <GyroBars gyro={gyro} scale={gyroFull} />
           <Trend history={history} k="gyro" now={now} label={labels.gyro} />
         </div>
-        <AxisValues v={gyro} digits={1} unit="°/s" />
+        <AxisValues v={gyro} digits={1} intDigits={4} unit="°/s" />
       </section>
       <section className={`imu-panel${magShown ? "" : " is-missing"}`} aria-label={labels.mag}>
         <header>
@@ -194,7 +220,9 @@ export function ImuPanels({ history, now, labels, magStatus }: { history: ImuHis
             <AxisValues
               v={mag}
               digits={1}
+              intDigits={3}
               unit="µT"
+              extraChars={4}
               extra={heading !== null ? `${heading.toFixed(0)}°` : "--"}
               title={`${labels.magnitude} ${mag ? vectorNorm(mag).toFixed(1) : "--"} µT · ${labels.heading}`}
             />
