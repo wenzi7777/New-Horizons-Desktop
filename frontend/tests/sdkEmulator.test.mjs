@@ -201,3 +201,15 @@ test("a live sample carries its IMU and magnetometer readings into the frame", a
   assert.equal(bare.imu, undefined);
   assert.equal(bare.mag, undefined);
 });
+
+test("a stream without IMU samples is reported only for apps that read it", async () => {
+  const { emu } = await modules;
+  const pkg = await compile('on("frame", () => { emit("a", imu.accMag); });');
+  assert.deepEqual(emu.sensorsRead(pkg), { imu: true, mag: false });
+  const presence = new emu.SensorPresence();
+  for (let i = 0; i < emu.MISSING_SENSOR_FRAMES - 1; i += 1) presence.observe({});
+  assert.deepEqual(presence.missing({ imu: true, mag: true }), []);
+  for (let i = 0; i < emu.MISSING_SENSOR_FRAMES; i += 1) presence.observe({ imu: [0, 0, 1, 0, 0, 0] });
+  assert.deepEqual(presence.missing({ imu: true, mag: true }), ["mag"]);
+  assert.deepEqual(presence.missing({ imu: true, mag: false }), []);
+});

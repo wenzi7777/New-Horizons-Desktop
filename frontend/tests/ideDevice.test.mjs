@@ -159,3 +159,19 @@ test("/studio and /sdk redirect to /ide", async () => {
   assert.match(app, /path=\{IDE_PATH\}/);
   assert.match(app, /to: IDE_PATH, labelKey: "navSdk"/);
 });
+
+test("NH IDE runs are remembered one per device and app", async () => {
+  const { ide } = await modules;
+  const store = new Map();
+  const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+  ide.addIdeRun({ uid: "A", appId: "pedometer", deviceName: "NHOS-A" }, storage);
+  ide.addIdeRun({ uid: "B", appId: "pedometer", deviceName: "NHOS-B" }, storage);
+  ide.addIdeRun({ uid: "A", appId: "pedometer", deviceName: "NHOS-A2" }, storage);
+  assert.deepEqual(ide.loadIdeRuns(storage).map((run) => `${run.uid}:${run.deviceName}`), ["B:NHOS-B", "A:NHOS-A2"]);
+  ide.removeIdeRun("B", "pedometer", storage);
+  assert.deepEqual(ide.loadIdeRuns(storage).map((run) => run.uid), ["A"]);
+  store.set(ide.IDE_RUNS_KEY, "not json");
+  assert.deepEqual(ide.loadIdeRuns(storage), []);
+  store.set(ide.IDE_RUNS_KEY, JSON.stringify([{ uid: "", appId: "x" }, { uid: "C", appId: "y" }]));
+  assert.deepEqual(ide.loadIdeRuns(storage), [{ uid: "C", appId: "y", deviceName: "C" }]);
+});

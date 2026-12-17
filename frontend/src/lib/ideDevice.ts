@@ -152,3 +152,52 @@ export class AppEventLog {
     for (const seq of this.seen) if (seq <= this.contiguous) this.seen.delete(seq);
   }
 }
+
+/**
+ * An app NH IDE started on a device (Run) and has not stopped. Kept in this
+ * browser so a run outlives the page: the Device tab takes it back up when it
+ * shows the same app again and the device says it still runs.
+ */
+export type IdeRun = { uid: string; appId: string; deviceName: string };
+
+export const IDE_RUNS_KEY = "nhos-ide-runs";
+const IDE_MAX_RUNS = 32;
+
+type RunStorage = Pick<Storage, "getItem" | "setItem">;
+
+function browserStorage(): RunStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function loadIdeRuns(storage: RunStorage | null = browserStorage()): IdeRun[] {
+  try {
+    const raw: unknown = JSON.parse(storage?.getItem(IDE_RUNS_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((item): item is IdeRun => Boolean(item) && typeof item.uid === "string" && typeof item.appId === "string" && item.uid !== "" && item.appId !== "")
+      .map((item) => ({ uid: item.uid, appId: item.appId, deviceName: typeof item.deviceName === "string" ? item.deviceName : item.uid }));
+  } catch {
+    return [];
+  }
+}
+
+function saveIdeRuns(runs: IdeRun[], storage: RunStorage | null) {
+  try {
+    storage?.setItem(IDE_RUNS_KEY, JSON.stringify(runs.slice(-IDE_MAX_RUNS)));
+  } catch {
+    // Not remembered: the run is still on the device, only not taken back up.
+  }
+}
+
+/** One run per device and app, newest last. */
+export function addIdeRun(run: IdeRun, storage: RunStorage | null = browserStorage()) {
+  saveIdeRuns([...loadIdeRuns(storage).filter((item) => !(item.uid === run.uid && item.appId === run.appId)), run], storage);
+}
+
+export function removeIdeRun(uid: string, appId: string, storage: RunStorage | null = browserStorage()) {
+  saveIdeRuns(loadIdeRuns(storage).filter((item) => !(item.uid === uid && item.appId === appId)), storage);
+}

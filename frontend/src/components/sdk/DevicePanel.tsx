@@ -20,7 +20,7 @@ import {
   parseAppOutputs,
 } from "../../lib/deviceApps";
 import { bytesToHex, installAppPackage, type TransferProgress } from "../../lib/deviceFileTransfer";
-import { AppEventLog, faultLocation, ideMinFirmware, ideTargetBlocker, type IdeBlocker } from "../../lib/ideDevice";
+import { AppEventLog, addIdeRun, faultLocation, ideMinFirmware, ideTargetBlocker, loadIdeRuns, removeIdeRun, type IdeBlocker } from "../../lib/ideDevice";
 import { sha256Hex, type SdkProject } from "../../lib/sdkProject";
 import { useAdaptivePoll, useAppViewPoll } from "../../lib/useAppViewPoll";
 import {
@@ -36,6 +36,11 @@ import { LedDot, OledPanel, StripPixels } from "./IndicatorViews";
 // over its normal connection (the same commands as the App Store's install),
 // with the app's events, variables and outputs read back from it. Only a
 // device whose owner turned on its Developer option can be picked.
+//
+// The app stays installed and active on the device until it is stopped, so a
+// run is remembered in this browser (ideDevice IdeRun): the tab takes it back
+// up when it shows this app again and the device says it still runs, and the
+// browser asks before the page is closed while one is going.
 
 type Step = "maintenance" | "upload" | "install" | "activate" | "restore";
 type Stage = "idle" | "installing" | "running" | "stopping";
@@ -211,6 +216,7 @@ export function DevicePanel({
       dirtyRef.current = true;
       setRuntime(found ?? null);
       setSession({ uid: device.uid, deviceName: device.displayName, appId, appName, lines: debug.lines, source, symbols, active: true });
+      addIdeRun({ uid: device.uid, appId, deviceName: device.displayName });
       setStep(null);
       setStage("running");
     } catch (caught) {
@@ -241,6 +247,7 @@ export function DevicePanel({
       const failure = commandFailure(result.result);
       if (failure && failure !== "app_not_active") throw new Error(failure);
       setSession({ ...session, active: false });
+      removeIdeRun(session.uid, session.appId);
       setNotice(t("ideStopped"));
       setStage("idle");
     } catch (caught) {
@@ -250,6 +257,86 @@ export function DevicePanel({
       if (entered) await queue({ command: "exit_maintenance" }).catch(() => undefined);
     }
   };
+
+  /** Stop, then take the package off the device: nothing of this run is left there. */
+  const uninstall = async () => {
+    if (!session) return;
+    const device = devices.find((item) => item.uid === session.uid);
+    setStage("stopping");
+    setError("");
+    let entered = false;
+    try {
+      if (!isMaintenance(device?.mode)) {
+        const entering = await queue({ command: "enter_maintenance", reason: "app_debug" });
+        const failure = commandFailure(entering.result);
+        if (failure) throw new Error(failure);
+        entered = true;
+      }
+      const stopped = commandFailure((await queue({ command: "app_deactivate", id: session.appId })).result);
+      if (stopped && stopped !== "app_not_active") throw new Error(stopped);
+      const removed = commandFailure((await queue({ command: "app_uninstall", id: session.appId })).result);
+      if (removed && !removed.startsWith("unknown_package")) throw new Error(removed);
+      removeIdeRun(session.uid, session.appId);
+      setSession(null);
+      setNotice(t("ideUninstalled"));
+      setStage("idle");
+    } catch (caught) {
+      setError(`${t("ideStopFailed")}: ${describeError(caught instanceof Error ? caught.message : String(caught))}`);
+      setStage(session.active ? "running" : "idle");
+    } finally {
+      if (entered) await queue({ command: "exit_maintenance" }).catch(() => undefined);
+    }
+  };
+
+  // --- a run left going: taken back up when this app shows again ---
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const appIdNow = manifest.id ?? "";
+  useEffect(() => {
+    if (!isFlow || !appIdNow) return undefined;
+    const run = loadIdeRuns().find((item) => item.appId === appIdNow);
+    if (!run || sessionRef.current) return undefined;
+    let alive = true;
+    void (async () => {
+      const listed = await pollDeviceCommand(run.uid, { command: "app_list" }).catch(() => null);
+      if (!alive || sessionRef.current) return;
+      if (!listed?.result || commandFailure(listed.result)) return; // offline or busy: ask again next time
+      const found = parseAppList(listed.result).find((app) => app.name === appIdNow || app.packageId === appIdNow);
+      if (!found) {
+        removeIdeRun(run.uid, appIdNow);
+        return;
+      }
+      let lines: LineMapEntry[] = [];
+      try {
+        lines = compileSource(project.source, { cellCount }).debug.lines;
+      } catch {
+        // The source no longer compiles: still the run, without a line map.
+      }
+      const appName = found.name || appIdNow;
+      logRef.current = new AppEventLog(appName, appListEventSeq(listed.result) ?? 0);
+      dirtyRef.current = true;
+      setRuntime(found);
+      setSession({ uid: run.uid, deviceName: run.deviceName, appId: appIdNow, appName, lines, source: project.source, symbols: (analysis.package?.symbols ?? []) as AppSymbol[], active: true });
+      setStage("running");
+    })();
+    return () => {
+      alive = false;
+    };
+    // Once per app shown; the source is read as it is then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFlow, appIdNow]);
+
+  // Closing or reloading the page while a run is going: the browser asks first.
+  const runningNow = Boolean(session?.active);
+  useEffect(() => {
+    if (!runningNow) return undefined;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [runningNow]);
 
   // --- reading it back ---
   const live = stage === "running" && Boolean(session?.active);
@@ -415,6 +502,11 @@ export function DevicePanel({
             <Square size={14} strokeWidth={2} />{t("ideStop")}
           </button>
         ) : null}
+        {session && (session.active || selected?.device.uid === session.uid) ? (
+          <button type="button" className="button ghost compact" disabled={working} onClick={() => void uninstall()}>
+            <Trash2 size={14} strokeWidth={2} />{session.active ? t("ideStopUninstall") : t("ideUninstall")}
+          </button>
+        ) : null}
         {stage === "installing" ? (
           <button type="button" className="button ghost compact" onClick={() => { abortRef.current.current = true; }}>{t("cancel")}</button>
         ) : null}
@@ -449,6 +541,7 @@ export function DevicePanel({
               {runtime ? <span className="sdk-hint"> · {t("ideAppState")}: {runtime.state}</span> : null}
             </p>
           ) : null}
+          {session.active ? <p className="sdk-hint">{t("ideStaysNote")}</p> : null}
           {sourceChanged ? <p className="sdk-hint">{t("ideSourceChanged")}</p> : null}
           {runtimeFault ? (
             <button type="button" className="sdk-diagnostic sdk-diagnostic-error ide-fault" disabled={!runtimeFault.line} title={t("ideRevealHint")} onClick={() => reveal(runtimeFault.line)}>

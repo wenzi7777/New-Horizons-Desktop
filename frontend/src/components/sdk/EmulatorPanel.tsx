@@ -13,6 +13,8 @@ import {
   SyntheticFeed,
   emulatorSimulator,
   frameFromSample,
+  SensorPresence,
+  sensorsRead,
   isSidecar,
   linesForEvents,
   peakOf,
@@ -547,6 +549,9 @@ function LiveEmulator({ analysis, source, target, devices, onMarkLines, deviceUi
   const [view, setView] = useState<{ frame: Frame | null; values: NodeValue[]; events: SimEvent[]; led: readonly [number, number, number]; oled: (OledRow | null)[]; strip: number[][] | null; coverage: number; missed: number; received: number } | null>(null);
   const simRef = useRef<Simulator | null>(null);
   const gapsRef = useRef(new SeqGapTracker());
+  const presenceRef = useRef(new SensorPresence());
+  /** Sensors the app reads that the device's live frames have stopped carrying. */
+  const [missingSensors, setMissingSensors] = useState<("imu" | "mag")[]>([]);
   const fallbackSeq = useRef(0);
   const pending = useRef<{ frame: Frame; events: SimEvent[] } | null>(null);
 
@@ -561,6 +566,8 @@ function LiveEmulator({ analysis, source, target, devices, onMarkLines, deviceUi
     simRef.current = pkg ? emulatorSimulator(pkg) : null;
     simRef.current?.setBudget(budget.load, budget.grace);
     gapsRef.current.reset();
+    presenceRef.current.reset();
+    setMissingSensors([]);
     setView(null);
     // A new graph, or a fresh start: state from before is not this graph's.
   }, [pkg, budget.load, budget.grace]);
@@ -580,6 +587,7 @@ function LiveEmulator({ analysis, source, target, devices, onMarkLines, deviceUi
       const frame = frameFromSample(item, shapeRef.current, fallbackSeq.current);
       if (!frame) return;
       gapsRef.current.observe(frame.seq);
+      presenceRef.current.observe(frame);
       // Every frame is evaluated; only the drawing is throttled to the screen.
       const events = sim.step(frame);
       pending.current = { frame, events: [...(pending.current?.events ?? []), ...events] };
@@ -592,6 +600,8 @@ function LiveEmulator({ analysis, source, target, devices, onMarkLines, deviceUi
       if (!sim || !latest) return;
       pending.current = null;
       const gaps = gapsRef.current;
+      const missing = presenceRef.current.missing(sensorsRead(pkgRef.current));
+      setMissingSensors((current) => (current.join() === missing.join() ? current : missing));
       setView({ frame: latest.frame, values: sim.nodeValues(), events: sim.events.slice(-MAX_EVENTS_SHOWN), led: sim.led, oled: sim.oledRows(), strip: sim.extLeds(stripRef.current), coverage: gaps.coverage, missed: gaps.missed, received: gaps.received });
       const currentPkg = pkgRef.current;
       if (currentPkg && latest.events.length) onMarkLinesRef.current(linesForEvents(sourceRef.current, latest.events));
@@ -624,6 +634,8 @@ function LiveEmulator({ analysis, source, target, devices, onMarkLines, deviceUi
       </section>
 
       {running && !view ? <p className="sdk-hint">{t("sdkEmuWaiting")}</p> : null}
+      {running && missingSensors.includes("imu") ? <p className="notice warning">{t("sdkEmuNoImu")}</p> : null}
+      {running && missingSensors.includes("mag") ? <p className="notice warning">{t("sdkEmuNoMag")}</p> : null}
       {view && view.missed > 0 ? (
         <p className="notice warning">
           {t("sdkEmuGaps").replace("{pct}", (100 * (1 - view.coverage)).toFixed(1)).replace("{missed}", String(view.missed))}
@@ -761,6 +773,7 @@ function GeneratedEmulator({ analysis, source, target, onMarkLines, virtual, onV
           {view ? <LedDot rgb={view.led} /> : null}
         </div>
         <p className="sdk-hint">{t("sdkEmuPressMatrix")}</p>
+        {pkg && (sensorsRead(pkg).imu || sensorsRead(pkg).mag) ? <p className="notice warning">{t("sdkEmuVirtualNoMotion")}</p> : null}
       </section>
 
       <EmulatorHeatmap frame={view?.frame ?? null} rows={target.rows} cols={target.cols} range={range} regions={regionsOf(source, target.rows, target.cols)} ariaLabel={t("sdkEmuHeatmap")} onPress={running ? press : undefined} />

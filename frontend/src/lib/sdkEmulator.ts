@@ -38,6 +38,44 @@ export function frameFromSample(entry: VisualizationEntry, shape: { rows: number
   return frame;
 }
 
+/** The motion sensors a package reads (its read_imu / read_mag capabilities). */
+export function sensorsRead(pkg: Record<string, any> | null | undefined): { imu: boolean; mag: boolean } {
+  const caps: unknown = pkg?.manifest?.capabilities;
+  const list = Array.isArray(caps) ? caps : [];
+  return { imu: list.includes("read_imu"), mag: list.includes("read_mag") };
+}
+
+/** Frames in a row without a sample before the emulator says the stream lacks it (~1 s of live frames). */
+export const MISSING_SENSOR_FRAMES = 30;
+
+/**
+ * Notices a live stream that carries no IMU or magnetometer samples while the
+ * app reads them (the device's IMU output is off, or the board has none), so
+ * the emulator can say why imu()/mag() stay at zero instead of looking idle.
+ */
+export class SensorPresence {
+  private withoutImu = 0;
+  private withoutMag = 0;
+
+  observe(frame: Pick<Frame, "imu" | "mag">) {
+    this.withoutImu = frame.imu ? 0 : this.withoutImu + 1;
+    this.withoutMag = frame.mag ? 0 : this.withoutMag + 1;
+  }
+
+  /** The sensors `reads` asks for that the last MISSING_SENSOR_FRAMES frames all lacked. */
+  missing(reads: { imu: boolean; mag: boolean }): ("imu" | "mag")[] {
+    const out: ("imu" | "mag")[] = [];
+    if (reads.imu && this.withoutImu >= MISSING_SENSOR_FRAMES) out.push("imu");
+    if (reads.mag && this.withoutMag >= MISSING_SENSOR_FRAMES) out.push("mag");
+    return out;
+  }
+
+  reset() {
+    this.withoutImu = 0;
+    this.withoutMag = 0;
+  }
+}
+
 /**
  * Counts frames the device scanned but the browser never received.
  *
