@@ -123,15 +123,15 @@ button.callout-label:hover, .callout-label.is-active { background: color-mix(in 
 @keyframes flow-run { to { stroke-dashoffset: -20; } }
 @media (prefers-reduced-motion: reduce) { .flow-wire .flow-pulse { animation: none; display: none; } }
 
-/* ChoiceSegment: big choice buttons with a check. */
+/* ChoiceSegment: big choice buttons; the chosen one is filled with the accent. */
 .choice-segment { display: grid; gap: 8px; width: 100%; }
 .choice-option { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 12px; text-align: left; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel-solid); color: var(--text); font: inherit; cursor: pointer; transition: border-color var(--dur-fast, 120ms), background var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
 .choice-option:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); }
 .choice-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .choice-option:disabled { opacity: 0.45; cursor: not-allowed; }
-.choice-option.is-active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel-solid)); box-shadow: 0 0 0 1px var(--accent) inset; }
-.choice-check { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-strong); color: #fff; }
-.choice-option.is-active .choice-check { background: var(--accent); border-color: var(--accent); }
+.choice-option.is-active { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.choice-option.is-active .choice-text small { color: color-mix(in srgb, var(--on-accent) 82%, transparent); }
+.choice-option.is-active:disabled { opacity: 0.6; }
 .choice-text { display: grid; gap: 2px; min-width: 0; }
 .choice-text strong { font-size: 14px; font-weight: 650; line-height: 1.25; }
 .choice-text small { font-size: 12px; color: var(--text-muted); line-height: 1.3; }

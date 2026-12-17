@@ -326,7 +326,7 @@ export function SdkPage() {
           <input
             ref={fileInput}
             type="file"
-            accept=".ts,.json"
+            accept=".ts,.json,.nhapp"
             hidden
             onChange={(event) => {
               const file = event.target.files?.[0];

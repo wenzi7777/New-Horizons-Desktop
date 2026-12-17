@@ -493,6 +493,8 @@ export function viewKindOfSource(source: string): "readout" | "panel" | null {
 /** Kind of a file an author opens, from its name and content. */
 export function kindOfFile(name: string, text: string): SdkKind | null {
   if (name.endsWith(".ts")) return "flow";
+  // One-file app source (NH Studio's .nhapp): a readout / panel JSON, otherwise an app.ts flow.
+  if (name.toLowerCase().endsWith(".nhapp")) return viewKindOfSource(text) ?? "flow";
   if (name.endsWith(".json")) {
     return viewKindOfSource(text);
   }
