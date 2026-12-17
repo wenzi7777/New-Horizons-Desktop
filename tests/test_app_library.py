@@ -331,20 +331,21 @@ class SourceTests(LibraryTestCase):
             urlopen.side_effect = [FakeResponse(json.dumps(index).encode()), FakeResponse(b"app demo {}\n")]
             source = self.lib.fetch_source("demo")
         self.assertEqual(urlopen.call_args_list[1].args[0],
-                         "https://raw.githubusercontent.com/x/y/main/apps/demo/app.ts")
+                         "https://raw.githubusercontent.com/x/y/main/apps/demo/app.nhs")
         self.assertEqual(source["kind"], "flow")
         self.assertEqual(source["source"], "app demo {}\n")
         # The page recompiles the source and checks it against this.
         self.assertEqual(source["package_sha256"], index["apps"][0]["package"]["sha256"])
 
-    def test_a_readout_source_is_its_json(self):
+    def test_a_readout_source_is_an_app_nhs_too(self):
         index = make_index(package_bytes(), url=self.DIST_URL)
         index["apps"][0]["kind"] = "readout"
         with mock.patch("urllib.request.urlopen") as urlopen:
             urlopen.side_effect = [FakeResponse(json.dumps(index).encode()), FakeResponse(b"{}")]
             source = self.lib.fetch_source("demo")
-        self.assertTrue(urlopen.call_args_list[1].args[0].endswith("/apps/demo/readout.json"))
-        self.assertEqual(source["filename"], "readout.json")
+        self.assertTrue(urlopen.call_args_list[1].args[0].endswith("/apps/demo/app.nhs"))
+        self.assertEqual(source["filename"], "app.nhs")
+        self.assertEqual(source["kind"], "readout")
 
     def test_the_source_is_served_from_cache_when_offline(self):
         index = make_index(package_bytes(), url=self.DIST_URL)

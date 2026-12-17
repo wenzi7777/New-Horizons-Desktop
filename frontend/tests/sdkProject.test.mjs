@@ -36,14 +36,14 @@ test("an author name with spaces is made into one word", async () => {
   assert.equal(analysis.package.manifest.author, "Jane_Doe");
 });
 
-test("the app id is read without compiling, from either kind", async () => {
+test("the app id is read without compiling, from any kind", async () => {
   const { project } = await modules;
-  assert.equal(project.appIdOf({ kind: "flow", source: '// hi\nexport const manifest = {\n  id: "heel_strike",\n} as const;' }), "heel_strike");
-  // Single quotes are TypeScript too.
-  assert.equal(project.appIdOf({ kind: "flow", source: "export const manifest = { name: 'x', id: 'grip' }" }), "grip");
-  assert.equal(project.appIdOf({ kind: "readout", source: '{"manifest": {"id": "sysmon"}}' }), "sysmon");
-  // A readout mid-edit is not valid JSON; the id is still found.
-  assert.equal(project.appIdOf({ kind: "readout", source: '{"manifest": {"id": "sysmon", ' }), "sysmon");
+  assert.equal(project.appIdOf({ source: '// hi\nexport const manifest = {\n  id: "heel_strike",\n};' }), "heel_strike");
+  // Single quotes are TypeScript too, and a per-locale name nests braces.
+  assert.equal(project.appIdOf({ source: "export const manifest = { name: { en: 'x', ja: 'y' }, id: 'grip' }" }), "grip");
+  assert.equal(project.appIdOf({ source: 'export const manifest = { id: "sysmon" };\nexport const panel = {};' }), "sysmon");
+  // Mid-edit (the manifest not closed yet), the id is still found.
+  assert.equal(project.appIdOf({ source: 'export const manifest = { id: "sysmon", ' }), "sysmon");
 });
 
 test("new drafts get an id no other draft uses", async () => {
@@ -56,15 +56,33 @@ test("new drafts get an id no other draft uses", async () => {
   assert.equal(project.freshAppId([]), "my_app");
 });
 
-test("opened files are recognised by name and content", async () => {
+test("only an .nhs is opened as a source, its kind read from what it exports", async () => {
   const { project } = await modules;
-  assert.equal(project.kindOfFile("app.ts", "anything"), "flow");
-  // The old declarative language is gone: its files are not opened.
-  assert.equal(project.kindOfFile("app.nhs", "app x {}"), null);
-  assert.equal(project.kindOfFile("readout.json", '{"kind": "readout"}'), "readout");
+  assert.equal(project.kindOfFile("tilt.nhs", 'export const manifest = { id: "tilt" };\non("frame", () => {});'), "flow");
+  assert.equal(project.kindOfFile("mon.NHS", 'export const manifest = { id: "m" };\nexport const panel = {};'), "panel");
+  assert.equal(project.kindOfFile("s.nhs", 'export const manifest = { id: "s" };\nexport const readout = {};'), "readout");
+  // The formats app.nhs replaced are not accepted any more.
+  assert.equal(project.kindOfFile("app.ts", "anything"), null);
+  assert.equal(project.kindOfFile("tilt.nhapp", 'export const manifest = { id: "tilt" };'), null);
+  assert.equal(project.kindOfFile("readout.json", '{"kind": "readout"}'), null);
   // A .nha is a compiled package, not a source: there is nothing to edit.
   assert.equal(project.kindOfFile("app.nha", '{"kind": "flow"}'), null);
-  assert.equal(project.kindOfFile("data.json", '{"kind": "flow"}'), null);
+});
+
+test("drafts saved before app.nhs come back as app.nhs", async () => {
+  const { project, sdk } = await modules;
+  const flow = project.upgradeProject({ id: "a", kind: "flow", updatedAt: 1,
+    source: '/// <reference path="../../sdk/types/nhos.d.ts" />\nexport const manifest = { id: "a", name: "A", version: "1.0.0", author: "x", summary: "s" } as const;\non("frame", () => { event("e", matrix.total() > 1); });\n' });
+  assert.ok(!flow.source.includes("reference") && !flow.source.includes("as const"));
+  assert.equal(sdk.analyzeFlow(flow.source).ok, true);
+  const { manifest, view } = sdk.readSource(project.panelTemplate("p", "x"));
+  const doc = { nhapp: 1, kind: "panel", manifest, panel: view };
+  const panel = project.upgradeProject({ id: "p", kind: "panel", updatedAt: 1, source: JSON.stringify(doc, null, 2) });
+  assert.equal(panel.kind, "panel");
+  assert.equal(sdk.analyzePanel(panel.source).ok, true, JSON.stringify(sdk.analyzePanel(panel.source).diagnostics));
+  // A current source is left exactly as it is.
+  const current = { id: "c", kind: "flow", updatedAt: 1, source: project.flowTemplate("c", "x") };
+  assert.equal(project.upgradeProject(current), current);
 });
 
 test("export carries the exact bytes the library build would publish", async () => {
@@ -72,14 +90,12 @@ test("export carries the exact bytes the library build would publish", async () 
   const draft = project.newProject("flow", project.flowTemplate("my_app", "jane"));
   const analysis = sdk.analyzeFlow(draft.source);
   const files = project.exportFiles(draft, analysis);
-  assert.deepEqual(files.map((file) => file.filename), ["app.ts", "app.nha", "meta.json", "README.md"]);
+  assert.deepEqual(files.map((file) => file.filename), ["app.nhs", "app.nha", "README.md"]);
   assert.deepEqual(files[1].content, analysis.bytes);
   assert.equal(new TextDecoder().decode(files[1].content), sdk.canonicalText(analysis.package));
-  const meta = JSON.parse(files[2].content);
-  assert.deepEqual(Object.keys(meta.name), ["en", "ja", "zh-CN"]);
   // The package carries code, not a node list: events come from the source.
-  assert.match(files[3].content, /## Events\n\n- `pressed`/);
-  assert.ok(!files[3].content.includes("## Asks at install"));
+  assert.match(files[2].content, /## Events\n\n- `pressed`/);
+  assert.ok(!files[2].content.includes("## Asks at install"));
 });
 
 test("the README lists what an app asks the operator for", async () => {
@@ -171,7 +187,7 @@ test("the runtime share shrinks as more apps run", async () => {
 
 test("diagnostics land on the characters the compiler pointed at", async () => {
   const { language, state } = await modules;
-  const doc = state.Text.of(["export const manifest = {", "} as const;", "let a = nope;"]);
+  const doc = state.Text.of(["export const manifest = {", "};", "let a = nope;"]);
   const [diagnostic] = language.toCmDiagnostics(doc, [
     { severity: "error", message: "unknown name 'nope'", line: 3, col: 9, endCol: 13, code: null },
   ]);
@@ -262,8 +278,13 @@ test("manifest fields read and write back in a readout", async () => {
   const source = project.writeManifestField(readout, "author", "nick");
   assert.equal(project.readManifestFields({ kind: "readout", source }).author, "nick");
   assert.equal(sdk.analyzeReadout(source).ok, true);
-  // Mid-edit JSON is left alone rather than clobbered.
-  assert.equal(project.writeManifestField({ kind: "readout", source: "{ broken" }, "author", "x"), "{ broken");
+  // A source mid-edit is left alone rather than clobbered.
+  assert.equal(project.writeManifestField({ kind: "readout", source: "export const manifest = { broken" }, "author", "x"), "export const manifest = { broken");
+  // A per-locale name is edited in its "en" text, the others kept.
+  const localised = 'export const manifest = { id: "a", name: { en: "Old", ja: "古い" }, author: "x" };';
+  const renamed = project.writeManifestField({ kind: "readout", source: localised }, "name", "New");
+  assert.equal(renamed, 'export const manifest = { id: "a", name: { en: "New", ja: "古い" }, author: "x" };');
+  assert.equal(project.readManifestFields({ kind: "readout", source: renamed }).name, "New");
 });
 
 test("the panel template is accepted as written, by the SDK and by the Desktop's gate", async () => {
@@ -275,30 +296,26 @@ test("the panel template is accepted as written, by the SDK and by the Desktop's
   assert.deepEqual(analysis.package.manifest.permissions, ["task_control"]);
   assert.equal(analysis.validation.minOs, sdk.panelset.PANEL_MIN_OS);
   // It shows both condition forms the author will copy from.
-  const doc = JSON.parse(source);
-  assert.ok(doc.panel.actions.some((action) => action.when && action.hidden_when));
+  const { view } = sdk.readSource(source);
+  assert.ok(view.actions.some((action) => action.when && action.hidden_when));
 });
 
-test("panel drafts survive a reload and open, export and switch kind as panels", async () => {
+test("every kind is one app.nhs, its kind read from what it exports", async () => {
   const { project } = await modules;
-  assert.equal(project.kindOfFile("panel.json", '{"kind": "panel"}'), "panel");
-  assert.equal(project.viewKindOfSource('{"kind": "panel"}'), "panel");
-  assert.equal(project.viewKindOfSource('{"kind": "readout"}'), "readout");
-  assert.equal(project.viewKindOfSource('{"kind": "pan'), null);
-  assert.equal(project.sourceFilename("panel"), "panel.json");
-  assert.equal(project.sourceFilename("readout"), "readout.json");
-  assert.equal(project.sourceFilename("flow"), "app.ts");
+  assert.equal(project.kindOfSource(project.panelTemplate("p", "x")), "panel");
+  assert.equal(project.kindOfSource(project.readoutTemplate("r", "x")), "readout");
+  assert.equal(project.kindOfSource(project.flowTemplate("f", "x")), "flow");
+  for (const kind of ["flow", "readout", "panel"]) assert.equal(project.sourceFilename(kind), "app.nhs");
   assert.equal(project.isViewKind("panel"), true);
   assert.equal(project.isViewKind("flow"), false);
-  assert.equal(project.appIdOf({ kind: "panel", source: '{"manifest": {"id": "sysmon"}}' }), "sysmon");
 });
 
-test("a panel exports panel.json and lists its permissions and actions", async () => {
+test("a panel exports app.nhs and lists its permissions and actions", async () => {
   const { project, sdk } = await modules;
   const source = project.panelTemplate("my_panel", "jane");
   const draft = project.newProject("panel", source);
   const files = project.exportFiles(draft, sdk.analyzePanel(source));
-  assert.deepEqual(files.map((file) => file.filename), ["panel.json", "app.nha", "meta.json", "README.md"]);
+  assert.deepEqual(files.map((file) => file.filename), ["app.nhs", "app.nha", "README.md"]);
   const readme = files.find((file) => file.filename === "README.md").content;
   assert.ok(readme.includes("## Permissions") && readme.includes("`task_control`"));
   assert.ok(readme.includes("(`task_stop`)"));

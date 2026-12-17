@@ -64,7 +64,7 @@ test("app_list outputs are named by the package's symbols", async () => {
   assert.equal(apps.appListEventSeq({ data: {} }), null);
 });
 
-test("a fault's pc maps to app.ts:line:col through the build's line map", async () => {
+test("a fault's pc maps to app.nhs:line:col through the build's line map", async () => {
   const { ide, sdk } = await modules;
   const source = [
     "export const manifest = { id: \"fault_demo\", name: \"Fault demo\", version: \"1.0.0\", author: \"t\", summary: \"s\" };",
@@ -82,16 +82,16 @@ test("a fault's pc maps to app.ts:line:col through the build's line map", async 
   }
   // Independent of the compiler: a hand-made map.
   const map = [[0, 3, 1], [5, 4, 3], [12, 4, 7]];
-  assert.deepEqual(ide.faultLocation(map, 6), { label: "app.ts:4:3", line: 4 });
-  assert.deepEqual(ide.faultLocation(map, 12), { label: "app.ts:4:7", line: 4 });
-  assert.deepEqual(ide.faultLocation(map, 0), { label: "app.ts:3:1", line: 3 });
+  assert.deepEqual(ide.faultLocation(map, 6), { label: "app.nhs:4:3", line: 4 });
+  assert.deepEqual(ide.faultLocation(map, 12), { label: "app.nhs:4:7", line: 4 });
+  assert.deepEqual(ide.faultLocation(map, 0), { label: "app.nhs:3:1", line: 3 });
   assert.deepEqual(ide.faultLocation([], 7), { label: "pc 7", line: null });
   assert.deepEqual(ide.faultLocation(null, undefined), { label: "pc ?", line: null });
   if (lines && lines.length) {
     const last = lines[lines.length - 1];
     const at = ide.faultLocation(lines, last[0]);
     assert.equal(at.line, last[1]);
-    assert.match(at.label, /^app\.ts:\d+/);
+    assert.match(at.label, /^app\.nhs:\d+/);
   }
 });
 

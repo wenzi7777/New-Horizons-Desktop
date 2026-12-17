@@ -1,7 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { json } from "@codemirror/lang-json";
 import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
@@ -29,7 +28,8 @@ type Props = {
   /** Identifies the document; a new key starts a fresh editor state (and undo history). */
   docKey: string;
   value: string;
-  language: "ts" | "json";
+  /** Every app source is app.nhs: readouts and panels included. */
+  language: "nhs";
   diagnostics: Diagnostic[];
   /** The last successful compile, for completing declared names. */
   symbols: CompileReport | null;
@@ -109,10 +109,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   onChangeRef.current = onChange;
   symbolsRef.current = symbols;
 
-  const languageExtension = (kind: "ts" | "json"): Extension =>
-    kind === "ts"
-      ? [appLanguage, autocompletion({ override: [appCompletions(() => symbolsRef.current)] })]
-      : [json(), autocompletion()];
+  const languageExtension = (_kind: "nhs"): Extension =>
+    [appLanguage, autocompletion({ override: [appCompletions(() => symbolsRef.current)] })];
 
   const createState = (doc: string) =>
     EditorState.create({

@@ -26,7 +26,7 @@ const CURRENT = `export const manifest = {
   version: "0.1.0",
   author: "me",
   summary: "Does not build.",
-} as const;
+};
 let load = wobble(front);
 `;
 
@@ -130,7 +130,7 @@ test("a source holding backticks cannot close its fence early", async () => {
 test("a readout prompt uses the readout reference and examples, not the flow guide", async () => {
   const { prompt, project, sdk } = await modules;
   const board = project.boardById("v15f");
-  const source = '{ "nhapp": 1 }\n';
+  const source = 'export const readout = {};\n';
   const text = prompt.buildAiPrompt({
     kind: "readout",
     request: "Chart the battery voltage.",
@@ -140,13 +140,15 @@ test("a readout prompt uses the readout reference and examples, not the flow gui
     diagnostics: [{ severity: "error", message: "missing_manifest", line: null, col: null, code: "missing_manifest" }],
   });
 
-  assert.ok(text.includes("exactly ONE fenced code block tagged `json`"));
+  assert.ok(text.includes("exactly ONE fenced code block tagged `ts`"));
+  assert.ok(text.includes("`export const readout = { … }`"));
+  assert.ok(!text.includes("```json"));
   for (const command of sdk.readoutset.ALLOWED_SOURCES) assert.ok(text.includes(`\`${command}\``), command);
   for (const kind of sdk.readoutset.SECTION_KINDS) assert.ok(text.includes(`"kind": "${kind}"`), kind);
   assert.ok(text.includes(`At most ${sdk.readoutset.MAX_SOURCES} sources`));
   assert.ok(text.includes(`${sdk.readoutset.MIN_REFRESH_MS}..${sdk.readoutset.MAX_REFRESH_MS}`));
-  assert.match(text, /### sysmon\n```json\n/);
-  assert.match(text, /### sensors\n```json\n/);
+  assert.match(text, /### sysmon\n```ts\n[\s\S]*export const panel = \{/);
+  assert.match(text, /### sensors\n```ts\n[\s\S]*export const readout = \{/);
   assert.ok(text.includes("## Current readout"));
   assert.ok(text.includes("whole app — error: missing_manifest [missing_manifest]"));
   assert.ok(!text.includes("<authoring_guide>"));
@@ -169,10 +171,10 @@ test("every vendored example builds with the vendored SDK", async () => {
 });
 
 test("every vendored panel example passes the Desktop's panel gate", async () => {
-  const { prompt, panel } = await modules;
+  const { prompt, panel, sdk } = await modules;
   assert.ok(prompt.PANEL_EXAMPLES.length > 0);
   for (const example of prompt.PANEL_EXAMPLES) {
-    assert.equal(panel.panelRejectionReason(JSON.parse(example.source)), null, example.id);
+    assert.equal(panel.panelRejectionReason(sdk.compileView(example.source)), null, example.id);
   }
 });
 
@@ -189,8 +191,8 @@ test("a readout prompt describes panels and their permission table", async () =>
 test("a panel prompt asks for a panel and states the condition rule", async () => {
   const { prompt, sdk } = await modules;
   const text = prompt.buildAiPrompt({ kind: "panel", request: "Stop and start services.", board: { rows: 8, cols: 8 }, includeCurrent: true, source: "{}" });
-  assert.ok(text.startsWith("# Write an NHOS panel (panel.json)"));
-  assert.ok(text.includes("`manifest` with `permissions`, `panel`"));
+  assert.ok(text.startsWith("# Write an NHOS panel (app.nhs)"));
+  assert.ok(text.includes("with `permissions`, then `export const panel = { … }`"));
   assert.ok(text.includes("## Panel reference"));
   assert.ok(!text.includes("For reference only"));
   assert.ok(text.includes("EVERY condition holds") && text.includes("ANY condition holds"));

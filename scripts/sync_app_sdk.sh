@@ -30,14 +30,8 @@ if [[ ! -f "${SOURCE}/lib/index.mjs" ]]; then
   echo "No SDK at ${SOURCE}; pass the App Library checkout as the first argument." >&2
   exit 1
 fi
-for app in "${EXAMPLE_FLOWS[@]}"; do
-  [[ -f "${LIBRARY}/apps/${app}/app.ts" ]] || { echo "No example app ${LIBRARY}/apps/${app}/app.ts" >&2; exit 1; }
-done
-for app in "${EXAMPLE_READOUTS[@]}"; do
-  [[ -f "${LIBRARY}/apps/${app}/readout.json" ]] || { echo "No example readout ${LIBRARY}/apps/${app}/readout.json" >&2; exit 1; }
-done
-for app in "${EXAMPLE_PANELS[@]}"; do
-  [[ -f "${LIBRARY}/apps/${app}/panel.json" ]] || { echo "No example panel ${LIBRARY}/apps/${app}/panel.json" >&2; exit 1; }
+for app in "${EXAMPLE_FLOWS[@]}" "${EXAMPLE_READOUTS[@]}" "${EXAMPLE_PANELS[@]}"; do
+  [[ -f "${LIBRARY}/apps/${app}/app.nhs" ]] || { echo "No example app ${LIBRARY}/apps/${app}/app.nhs" >&2; exit 1; }
 done
 
 rm -rf "${TARGET}"
@@ -53,14 +47,9 @@ mkdir -p "${TARGET}/types"
 cp "${SOURCE}/types/nhos.d.ts" "${TARGET}/types/nhos.d.ts"
 mkdir -p "${TARGET}/docs" "${TARGET}/examples"
 cp "${LIBRARY}/docs/authoring.md" "${TARGET}/docs/authoring.md"
-for app in "${EXAMPLE_FLOWS[@]}"; do
-  cp "${LIBRARY}/apps/${app}/app.ts" "${TARGET}/examples/${app}.ts"
-done
-for app in "${EXAMPLE_READOUTS[@]}"; do
-  cp "${LIBRARY}/apps/${app}/readout.json" "${TARGET}/examples/${app}.readout.json"
-done
-for app in "${EXAMPLE_PANELS[@]}"; do
-  cp "${LIBRARY}/apps/${app}/panel.json" "${TARGET}/examples/${app}.panel.json"
+# Every example is an app.nhs, whatever its kind: <id>.nhs.
+for app in "${EXAMPLE_FLOWS[@]}" "${EXAMPLE_READOUTS[@]}" "${EXAMPLE_PANELS[@]}"; do
+  cp "${LIBRARY}/apps/${app}/app.nhs" "${TARGET}/examples/${app}.nhs"
 done
 
 commit="$(git -C "${LIBRARY}" rev-parse --short HEAD 2>/dev/null || echo unknown)"

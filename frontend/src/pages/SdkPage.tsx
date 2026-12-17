@@ -26,7 +26,7 @@ import {
   loadVirtualDevice,
   newProject,
   readManifestFields,
-  isViewKind,
+  kindOfSource,
   panelTemplate,
   readoutTemplate,
   saveActiveProjectId,
@@ -34,14 +34,13 @@ import {
   saveTargetKey,
   saveVirtualDevice,
   sourceFilename,
-  viewKindOfSource,
   virtualTarget,
   writeManifestField,
   type MatrixTarget,
   type SdkKind,
   type SdkProject,
 } from "../lib/sdkProject";
-import { analyzeFlow, analyzePanel, analyzeReadout, type Analysis } from "../sdk/lib/index.mjs";
+import { analyzeFlow, analyzeReadout, type Analysis } from "../sdk/lib/index.mjs";
 
 type Tab = "build" | "emulator" | "device" | "reference";
 
@@ -59,15 +58,15 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 function analyze(project: SdkProject, cellCount: number): Analysis {
   if (project.kind === "flow") return analyzeFlow(project.source, { cellCount });
-  // Either validates by the document's own kind; the split only names intent.
-  return project.kind === "panel" ? analyzePanel(project.source) : analyzeReadout(project.source);
+  // A readout and a panel are read alike, by what the source exports.
+  return analyzeReadout(project.source);
 }
 
 function templateFor(kind: SdkKind): (appId: string, author: string) => string {
   return kind === "flow" ? flowTemplate : kind === "panel" ? panelTemplate : readoutTemplate;
 }
 
-const KIND_LABEL: Record<SdkKind, string> = { flow: "app.ts", readout: "readout", panel: "panel" };
+const KIND_LABEL: Record<SdkKind, string> = { flow: "app", readout: "readout", panel: "panel" };
 
 function LibraryPicker({ onOpen, onClose }: { onOpen: (entry: AppCatalogEntry) => Promise<void>; onClose: () => void }) {
   const { t } = useI18n();
@@ -211,9 +210,10 @@ export function SdkPage() {
   const updateSource = useCallback((source: string) => {
     setProjects((current) => current.map((project) => (
       project.id === active.id
-        // Changing "kind" between readout and panel in the JSON moves the
-        // project with it: filename, emulator and prompt follow the document.
-        ? { ...project, source, kind: isViewKind(project.kind) ? viewKindOfSource(source) ?? project.kind : project.kind, updatedAt: Date.now() }
+        // The kind is what the source exports: switching `readout` and
+        // `panel` (or writing a flow) moves the project with it, and the
+        // emulator and prompt follow.
+        ? { ...project, source, kind: kindOfSource(source), updatedAt: Date.now() }
         : project
     )));
   }, [active.id]);
@@ -326,7 +326,7 @@ export function SdkPage() {
           <input
             ref={fileInput}
             type="file"
-            accept=".ts,.json,.nhapp"
+            accept=".nhs"
             hidden
             onChange={(event) => {
               const file = event.target.files?.[0];
@@ -379,7 +379,7 @@ export function SdkPage() {
             ref={editorRef}
             docKey={active.id}
             value={active.source}
-            language={active.kind === "flow" ? "ts" : "json"}
+            language="nhs"
             diagnostics={pending.id === active.id && pending.source === active.source ? analysis.diagnostics : []}
             symbols={lastGoodReport.current}
             markedLines={tab === "emulator" ? markedLines : tab === "device" ? deviceMarkedLines : undefined}

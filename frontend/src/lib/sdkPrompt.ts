@@ -9,11 +9,11 @@
 // English instructions best, and are told to answer in the user's language.
 
 import authoringGuide from "../sdk/docs/authoring.md?raw";
-import matViewExample from "../sdk/examples/mat_view.ts?raw";
-import sensorsExample from "../sdk/examples/sensors.readout.json?raw";
-import stepsExample from "../sdk/examples/steps.ts?raw";
-import sysmonPanelExample from "../sdk/examples/sysmon.panel.json?raw";
-import tiltExample from "../sdk/examples/tilt.ts?raw";
+import matViewExample from "../sdk/examples/mat_view.nhs?raw";
+import sensorsExample from "../sdk/examples/sensors.nhs?raw";
+import stepsExample from "../sdk/examples/steps.nhs?raw";
+import sysmonPanelExample from "../sdk/examples/sysmon.nhs?raw";
+import tiltExample from "../sdk/examples/tilt.nhs?raw";
 import nhosTypes from "../sdk/types/nhos.d.ts?raw";
 import {
   BOARD_CAPABILITIES,
@@ -53,14 +53,14 @@ export const READOUT_SECTION_FORMS: readonly (readonly [kind: string, form: stri
   ["chart", '{ "kind": "chart", "title": "…", "source": "…", "points": 60, "min", "max", "series": [{ "label", "field" }] }'],
 ];
 
-/** The app.ts examples quoted in a prompt, as vendored from the App Library's apps/. */
+/** The flow examples (app.nhs) quoted in a prompt, as vendored from the App Library's apps/. */
 export const FLOW_EXAMPLES: readonly { id: string; source: string }[] = [
   { id: "steps", source: stepsExample },
   { id: "tilt", source: tiltExample },
   { id: "mat_view", source: matViewExample },
 ];
 
-/** The readout examples (read-only packages). */
+/** The readout examples (app.nhs sources of read-only packages). */
 export const READOUT_EXAMPLES: readonly { id: string; source: string }[] = [
   { id: "sensors", source: sensorsExample },
 ];
@@ -223,22 +223,19 @@ function flowReference(): string {
 function readoutReference(): string {
   const r = readoutset;
   return [
-    "### Package",
-    fenced("json", `{
-  "nhapp": 1,
-  "kind": "readout",
-  "manifest": { "id": "…", "name": "…", "version": "1.0.0", "author": "…", "summary": "…", "category": "diagnostics", "min_os": "v1.2.0", "icon": "…" },
-  "readout": { "refresh_ms": 1000, "sources": [ … ], "sections": [ … ] }
-}`),
+    "### Source",
+    fenced("ts", `export const manifest = { id: "…", name: "…", version: "1.0.0", author: "…", summary: "…", category: "diagnostics", min_os: "v1.2.0", icon: "…" };
+
+export const readout = { refresh_ms: 1000, sources: [ … ], sections: [ … ] };`),
     bullets([
       `\`manifest.id\`: lowercase letters, digits and \`_\`, starting with a letter, at most ${MAX_APP_ID} characters, not \`index\`. \`version\` is semver. \`id\`, \`name\`, \`version\`, \`author\` and \`summary\` are required.`,
       "Set `min_os` to `v1.6.0` when a source uses `sensor_sample`, otherwise `v1.2.0`.",
-      "No `nodes` key: a readout carries no code.",
+      "The two exports are the whole file: a readout carries no code (no `on(...)`, no functions, no variables). Every value is a constant: text, numbers, true/false, null, arrays and objects; keys may be written with or without quotes.",
       `\`refresh_ms\`: ${r.MIN_REFRESH_MS}..${r.MAX_REFRESH_MS} (default 1000).`,
     ]),
     "",
     "### Sources",
-    `Each source is \`{ "id": "<lowercase name>", "command": "<command>", "path": "<optional key>" }\`. Ids are unique. At most ${r.MAX_SOURCES} sources.`,
+    `Each source is \`{ id: "<lowercase name>", command: "<command>", path: "<optional key>" }\`. Ids are unique. At most ${r.MAX_SOURCES} sources.`,
     `Allowed commands (read-only): ${code(r.ALLOWED_SOURCES)}.`,
     "Without `path` a source is the command's result object (one row); with `path` it is the list (rows for a table) or object under that key, e.g. `sensor_sample` with `path` `imu`, `mag` or `battery`. Several sources may poll the same command with different paths.",
     "Only use field names that appear in the examples below. If you must guess a field of another command, list the guesses in your note so the user can check them in the Desktop Terminal page.",
@@ -262,8 +259,8 @@ function panelReference(kind: SdkKind): string {
     .map(([permission, commands]) => `\`${permission}\`: ${code(commands)}`);
   return [
     kind === "panel"
-      ? "A panel (`\"kind\": \"panel\"`, key `panel` instead of `readout`) is a readout that may also act on the device. Everything in the readout reference above applies; this is what it adds."
-      : "For reference only: this project is a readout, which cannot act. A panel (`\"kind\": \"panel\"`, key `panel` instead of `readout`) is a readout that may also act on the device; NH IDE makes one with \"New panel\". If the request needs buttons that change the device, say so in your note and write the read-only part as a readout.",
+      ? "A panel (`export const panel = { … }` instead of `readout`) is a readout that may also act on the device. Everything in the readout reference above applies; this is what it adds."
+      : "For reference only: this project is a readout, which cannot act. A panel (`export const panel = { … }` instead of `readout`) is a readout that may also act on the device; NH IDE makes one with \"New panel\". If the request needs buttons that change the device, say so in your note and write the read-only part as a readout.",
     bullets([
       "`manifest.permissions` declares what a panel may send; each permission allows exactly these commands, nothing else:",
       ...permissions.map((line) => `  ${line}`),
@@ -289,17 +286,17 @@ export function buildAiPrompt(options: AiPromptOptions): string {
   const flow = kind === "flow";
   const panel = kind === "panel";
   const noun = panel ? "panel" : "readout";
-  const language = flow ? "ts" : "json";
+  const language = "ts";
   const parts: string[] = [];
 
   parts.push(flow
-    ? "# Write an NHOS app (app.ts)"
-    : `# Write an NHOS ${noun} (${noun}.json)`);
+    ? "# Write an NHOS app (app.nhs)"
+    : `# Write an NHOS ${noun} (app.nhs)`);
   parts.push(flow
-    ? "You are writing an app for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards (ESP32-S3 with a pressure matrix, IMU and, on some boards, an OLED, an action button and LEDs). Apps are written in a subset of TypeScript that compiles to bytecode the device runs: once per scanned frame, on a timer, on a button press or on a message. Only the language features and the API documented below exist."
+    ? "You are writing an app for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards (ESP32-S3 with a pressure matrix, IMU and, on some boards, an OLED, an action button and LEDs). Apps are written as an .nhs file -- a subset of TypeScript under its own extension -- that compiles to bytecode the device runs: once per scanned frame, on a timer, on a button press or on a message. Only the language features and the API documented below exist."
     : panel
-      ? "You are writing a panel for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards. A panel is a declarative JSON package: it names read-only device commands to poll, widgets the Desktop app draws from their answers, and actions (row menus, a Run box) that send a small, permission-gated set of commands. It carries no code."
-      : "You are writing a readout for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards. A readout is a declarative JSON package: it names read-only device commands to poll and widgets (stats, tables, charts) the Desktop app draws from their answers. It carries no code.");
+      ? "You are writing a panel for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards. A panel is an .nhs file (TypeScript syntax) holding only constants: it names read-only device commands to poll, widgets the Desktop app draws from their answers, and actions (row menus, a Run box) that send a small, permission-gated set of commands. It carries no code."
+      : "You are writing a readout for New Horizons OS (NHOS), the firmware of the TIA-CTL pressure-sensing boards. A readout is an .nhs file (TypeScript syntax) holding only constants: it names read-only device commands to poll and widgets (stats, tables, charts) the Desktop app draws from their answers. It carries no code.");
   parts.push("The user will paste your answer into NH IDE, which compiles and validates it immediately, so it must be valid exactly as written.");
 
   parts.push("## What the user wants");
@@ -316,14 +313,14 @@ export function buildAiPrompt(options: AiPromptOptions): string {
   parts.push("## Output contract");
   parts.push(bullets([
     flow
-      ? "Reply with exactly ONE fenced code block tagged `ts` holding the complete program, starting with `export const manifest = { … } as const;`."
+      ? "Reply with exactly ONE fenced code block tagged `ts` holding the complete program, starting with `export const manifest = { … };`."
       : panel
-        ? "Reply with exactly ONE fenced code block tagged `json` holding the complete package (`nhapp`, `\"kind\": \"panel\"`, `manifest` with `permissions`, `panel`)."
-        : "Reply with exactly ONE fenced code block tagged `json` holding the complete package (`nhapp`, `kind`, `manifest`, `readout`).",
+        ? "Reply with exactly ONE fenced code block tagged `ts` holding the complete source: `export const manifest = { … }` with `permissions`, then `export const panel = { … }`."
+        : "Reply with exactly ONE fenced code block tagged `ts` holding the complete source: `export const manifest = { … }`, then `export const readout = { … }`.",
     "No text before the block. After it, at most three short lines of notes: assumptions, values to tune, anything the request asked for that this format cannot do.",
     flow
       ? "Use only the language features and the API listed in the reference below. Do not invent syntax, functions or library calls."
-      : "Use only the commands, section kinds and formats listed below. JSON only: no comments, no trailing commas.",
+      : "Use only the commands, section kinds and formats listed below. Constants only: no code, no computed values.",
     flow
       ? "Comment the program with `//` lines explaining each step. Write comments in the language of the user's request; keep identifiers in English, and OLED labels in printable ASCII."
       : "Write titles, labels and hints in the language of the user's request; keep ids, commands and field names as they are.",
@@ -351,15 +348,15 @@ export function buildAiPrompt(options: AiPromptOptions): string {
     parts.push("## Readout reference");
     parts.push(readoutReference());
     parts.push("## Example readouts");
-    parts.push("Published packages from the App Library. Between them they show the field names the commands they poll return.");
+    parts.push("Published readouts from the App Library. Between them they show the field names the commands they poll return.");
     for (const example of READOUT_EXAMPLES) {
-      parts.push(`### ${example.id}\n${fenced("json", example.source)}`);
+      parts.push(`### ${example.id}\n${fenced("ts", example.source)}`);
     }
     parts.push(panel ? "## Panel reference" : "## Panels");
     parts.push(panelReference(kind));
     parts.push("The published System Monitor panel. Its `sysmon` sources show the field names of tasks, services, apps, memory, scan and threads; a readout may poll `sysmon` too, and a dotted `path` (`scheduler.tasks`) walks into its parts.");
     for (const example of PANEL_EXAMPLES) {
-      parts.push(`### ${example.id}\n${fenced("json", example.source)}`);
+      parts.push(`### ${example.id}\n${fenced("ts", example.source)}`);
     }
   }
 
@@ -380,7 +377,7 @@ export function buildAiPrompt(options: AiPromptOptions): string {
   parts.push("## Now");
   parts.push(flow
     ? "Write the program. Remember: one ```ts block, nothing before it, at most three short lines after it."
-    : `Write the ${noun}. Remember: one \`\`\`json block, nothing before it, at most three short lines after it.`);
+    : `Write the ${noun}. Remember: one \`\`\`ts block, nothing before it, at most three short lines after it.`);
 
   return `${parts.join("\n\n")}\n`;
 }

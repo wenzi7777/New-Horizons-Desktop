@@ -8,18 +8,33 @@
 // files the App Library takes in a pull request.
 
 import { normalizeHardwareModel } from "./boardProfile";
-import { DANGEROUS_CAPABILITIES, appShareUs, type Analysis } from "../sdk/lib/index.mjs";
+import {
+  DANGEROUS_CAPABILITIES,
+  SOURCE_EXT,
+  SOURCE_FILE,
+  appShareUs,
+  formatLiteral,
+  isLegacySource,
+  legacyToNhs,
+  sourceKind,
+  type Analysis,
+} from "../sdk/lib/index.mjs";
 
 export type SdkKind = "flow" | "readout" | "panel";
 
-/** Readouts and panels are both JSON documents the Desktop draws. */
+/** Readouts and panels are the kinds the Desktop draws instead of running. */
 export function isViewKind(kind: SdkKind): boolean {
   return kind === "readout" || kind === "panel";
 }
 
-/** The source file a project exports as, and the App Library keeps. */
-export function sourceFilename(kind: SdkKind): string {
-  return kind === "flow" ? "app.ts" : kind === "panel" ? "panel.json" : "readout.json";
+/** The source file every project exports as, and the App Library keeps: app.nhs, whatever its kind. */
+export function sourceFilename(_kind?: SdkKind): string {
+  return SOURCE_FILE;
+}
+
+/** What a source is, from what it exports (`readout`, `panel`, else a flow). */
+export function kindOfSource(source: string): SdkKind {
+  return sourceKind(source);
 }
 
 export type SdkProject = {
@@ -181,8 +196,7 @@ const STORAGE_KEY = "nhos.sdk.projects.v1";
 const ACTIVE_KEY = "nhos.sdk.active.v1";
 
 export function flowTemplate(appId: string, author: string): string {
-  return `/// <reference path="../../sdk/types/nhos.d.ts" />
-// An app: TypeScript the device runs on every scanned frame. The Reference
+  return `// An app: code the device runs on every scanned frame. The Reference
 // tab lists the whole API; the compiler says when something is not allowed.
 export const manifest = {
   id: "${appId}",
@@ -190,7 +204,7 @@ export const manifest = {
   version: "0.1.0",
   author: "${safeWord(author)}",
   summary: "What this app does, in one line.",
-} as const;
+};
 
 // A rectangle of cells: [first, last] rows and columns, counted from 0.
 const front = new Region({ rows: [0, 6], cols: [0, 14] });
@@ -207,10 +221,13 @@ on("frame", () => {
 `;
 }
 
+/** A readout or panel source: its manifest, then its body. */
+function viewSource(kind: "readout" | "panel", manifest: Record<string, unknown>, body: Record<string, unknown>, comment: string): string {
+  return `${comment}export const manifest = ${formatLiteral(manifest)};\n\nexport const ${kind} = ${formatLiteral(body)};\n`;
+}
+
 export function readoutTemplate(appId: string, author: string): string {
   const doc = {
-    nhapp: 1,
-    kind: "readout",
     manifest: {
       id: appId,
       name: titleCase(appId),
@@ -235,7 +252,8 @@ export function readoutTemplate(appId: string, author: string): string {
       ],
     },
   };
-  return `${JSON.stringify(doc, null, 2)}\n`;
+  return viewSource("readout", doc.manifest, doc.readout,
+    "// A readout: device commands to poll and widgets to draw. No code runs.\n");
 }
 
 /**
@@ -245,8 +263,6 @@ export function readoutTemplate(appId: string, author: string): string {
  */
 export function panelTemplate(appId: string, author: string): string {
   const doc = {
-    nhapp: 1,
-    kind: "panel",
     manifest: {
       id: appId,
       name: titleCase(appId),
@@ -266,7 +282,6 @@ export function panelTemplate(appId: string, author: string): string {
           label: "End task",
           command: "task_stop",
           args: { name: "$row.name" },
-          // when: every condition must hold. hidden_when: any one hides it.
           when: { field: "state", eq: "running" },
           hidden_when: { field: "protected", eq: true },
           confirm: { title: "End task", message: "Stop {name} until the next reboot?", destructive: true },
@@ -296,7 +311,9 @@ export function panelTemplate(appId: string, author: string): string {
       ],
     },
   };
-  return `${JSON.stringify(doc, null, 2)}\n`;
+  return viewSource("panel", doc.manifest, doc.panel,
+    "// A panel: a readout whose table rows can act, within the permissions its manifest declares.\n"
+    + "// An action's `when` conditions must all hold; any one `hidden_when` hides it.\n");
 }
 
 /** @returns the author as one word, the way the App Library lists authors. */
@@ -320,18 +337,10 @@ export function freshAppId(projects: SdkProject[], base = "my_app"): string {
 }
 
 /** The app id a project declares, read without compiling it. */
-export function appIdOf(project: Pick<SdkProject, "kind" | "source">): string {
-  if (project.kind === "flow") {
-    const range = flowManifestRange(project.source);
-    const text = range ? project.source.slice(range[0], range[1]) : project.source;
-    return FLOW_FIELD("id").exec(text)?.[4] ?? "";
-  }
-  try {
-    const id = JSON.parse(project.source)?.manifest?.id;
-    return typeof id === "string" ? id : "";
-  } catch {
-    return /"id"\s*:\s*"([^"]*)"/.exec(project.source)?.[1] ?? "";
-  }
+export function appIdOf(project: Pick<SdkProject, "source">): string {
+  const range = manifestRange(project.source);
+  const body = range ? project.source.slice(range[0], range[1]) : project.source;
+  return textFieldSpan(body, "id")?.value ?? "";
 }
 
 /** The manifest fields the Studio lets an author edit outside the code. */
@@ -340,85 +349,111 @@ export type EditableManifest = Record<EditableManifestField, string>;
 
 const EDITABLE_FIELDS: EditableManifestField[] = ["name", "author", "summary"];
 
+/** Index just past the string literal opening at `i`, or -1 when it does not close. */
+function skipString(text: string, i: number): number {
+  const quote = text[i];
+  for (let k = i + 1; k < text.length; k += 1) {
+    if (text[k] === "\\") k += 1;
+    else if (text[k] === quote) return k + 1;
+    else if (text[k] === "\n") return -1;
+  }
+  return -1;
+}
+
+/** Index of the `}` closing the `{` at `open` (strings and comments skipped), or -1. */
+function closingBrace(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      const end = skipString(text, i);
+      if (end < 0) return -1;
+      i = end - 1;
+    } else if (ch === "/" && text[i + 1] === "/") {
+      const nl = text.indexOf("\n", i);
+      if (nl < 0) return -1;
+      i = nl;
+    } else if (ch === "/" && text[i + 1] === "*") {
+      const close = text.indexOf("*/", i + 2);
+      if (close < 0) return -1;
+      i = close + 1;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
 /** The body of `export const manifest = { ... }`, as [start, end) offsets. */
-function flowManifestRange(source: string): [number, number] | null {
+function manifestRange(source: string): [number, number] | null {
   const open = /export\s+const\s+manifest\s*=\s*\{/.exec(source);
   if (!open) return null;
-  const start = open.index + open[0].length;
-  // Strings may hold braces; nothing else in a manifest nests.
-  let quote: string | null = null;
-  for (let i = start; i < source.length; i += 1) {
-    const ch = source[i];
-    if (quote) {
-      if (ch === "\\") i += 1;
-      else if (ch === quote) quote = null;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === "}") {
-      return [start, i];
-    }
+  const brace = open.index + open[0].length - 1;
+  const close = closingBrace(source, brace);
+  return close < 0 ? null : [brace + 1, close];
+}
+
+/**
+ * Where a manifest field's text sits: `field: "value"`, or for a per-locale
+ * `field: { en: "...", ... }` its "en" text (the one the device shows).
+ * Offsets are of the value between the quotes.
+ */
+function textFieldSpan(body: string, field: string): { start: number; end: number; value: string } | null {
+  const key = new RegExp(`(^|[\\s{,])["']?${field}["']?\\s*:\\s*`).exec(body);
+  if (!key) return null;
+  const at = key.index + key[0].length;
+  if (body[at] === '"' || body[at] === "'") {
+    const end = skipString(body, at);
+    if (end < 0) return null;
+    return { start: at + 1, end: end - 1, value: body.slice(at + 1, end - 1).replace(/\\(.)/g, "$1") };
+  }
+  if (body[at] === "{" && field !== "en") {
+    const close = closingBrace(body, at);
+    if (close < 0) return null;
+    const inner = textFieldSpan(body.slice(at + 1, close), "en");
+    return inner ? { start: at + 1 + inner.start, end: at + 1 + inner.end, value: inner.value } : null;
   }
   return null;
 }
 
-/** `field: "value"` inside the manifest; group 4 is the value. */
-const FLOW_FIELD = (field: string) => new RegExp(`(^|[\\s{,])(${field})(\\s*:\\s*)["']((?:[^"'\\\\\\n]|\\\\.)*)["']`);
-
 /**
- * name / author / summary as the source currently states them. The source is
- * the only place an app's metadata lives, so this is read from it.
+ * name / author / summary as the source currently states them (the "en"
+ * text of a per-locale one). The source is the only place an app's metadata
+ * lives, so this is read from it.
  */
-export function readManifestFields(project: Pick<SdkProject, "kind" | "source">): EditableManifest {
+export function readManifestFields(project: Pick<SdkProject, "source">): EditableManifest {
   const out: EditableManifest = { name: "", author: "", summary: "" };
-  if (project.kind === "flow") {
-    const range = flowManifestRange(project.source);
-    if (!range) return out;
-    const body = project.source.slice(range[0], range[1]);
-    for (const field of EDITABLE_FIELDS) {
-      const match = FLOW_FIELD(field).exec(body);
-      if (match) out[field] = match[4].replace(/\\(.)/g, "$1");
-    }
-    return out;
-  }
-  try {
-    const manifest = JSON.parse(project.source)?.manifest ?? {};
-    for (const field of EDITABLE_FIELDS) {
-      if (typeof manifest[field] === "string") out[field] = manifest[field];
-    }
-  } catch {
-    // Unparseable while being typed: nothing to show.
+  const range = manifestRange(project.source);
+  if (!range) return out;
+  const body = project.source.slice(range[0], range[1]);
+  for (const field of EDITABLE_FIELDS) {
+    const span = textFieldSpan(body, field);
+    if (span) out[field] = span.value;
   }
   return out;
 }
 
 /**
- * The source with one manifest field set. The author is one word, as the
- * templates make it (safeWord). Returns the source unchanged when the field
- * cannot be located (a manifest without that field, or JSON mid-edit).
+ * The source with one manifest field set (the "en" text, when it is per
+ * locale). The author is one word, as the templates make it (safeWord).
+ * Returns the source unchanged when the field cannot be located.
  */
 export function writeManifestField(
-  project: Pick<SdkProject, "kind" | "source">,
+  project: Pick<SdkProject, "source">,
   field: EditableManifestField,
   value: string,
 ): string {
   const clean = field === "author" ? safeWord(value) : value.replace(/["'\\\n]/g, "").trim();
-  if (project.kind === "flow") {
-    const range = flowManifestRange(project.source);
-    if (!range) return project.source;
-    const body = project.source.slice(range[0], range[1]);
-    const pattern = FLOW_FIELD(field);
-    if (!pattern.test(body)) return project.source;
-    const next = body.replace(pattern, (_all, lead, name, gap) => `${lead}${name}${gap}"${clean}"`);
-    return project.source.slice(0, range[0]) + next + project.source.slice(range[1]);
-  }
-  try {
-    const doc = JSON.parse(project.source);
-    if (!doc || typeof doc !== "object" || typeof doc.manifest !== "object" || doc.manifest === null) return project.source;
-    doc.manifest[field] = clean;
-    return `${JSON.stringify(doc, null, 2)}\n`;
-  } catch {
-    return project.source;
-  }
+  const range = manifestRange(project.source);
+  if (!range) return project.source;
+  const span = textFieldSpan(project.source.slice(range[0], range[1]), field);
+  if (!span) return project.source;
+  const start = range[0] + span.start;
+  const end = range[0] + span.end;
+  return project.source.slice(0, start) + clean + project.source.slice(end);
 }
 
 /** One-word author name (spaces become `_`), as the templates write it. */
@@ -444,11 +479,27 @@ function isProject(value: unknown): value is SdkProject {
     && typeof record.source === "string";
 }
 
+/**
+ * A draft saved before app.nhs (an app.ts, or a readout / panel JSON) in the
+ * one source format, its kind read again from it. Anything that will not
+ * convert is kept as it was, for the author to fix in the editor.
+ */
+export function upgradeProject(project: SdkProject): SdkProject {
+  if (!isLegacySource(project.source)) return project;
+  let source = project.source;
+  try {
+    source = source.trimStart().startsWith("{") ? legacyToNhs({ json: source }) : legacyToNhs({ ts: source });
+  } catch {
+    source = source.replace(/^\/\/\/\s*<reference\b[^\n]*\n/m, "");
+  }
+  return { ...project, source, kind: kindOfSource(source) };
+}
+
 export function loadProjects(): SdkProject[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter(isProject) : [];
+    return Array.isArray(parsed) ? parsed.filter(isProject).map(upgradeProject) : [];
   } catch {
     return [];
   }
@@ -480,25 +531,9 @@ export function saveActiveProjectId(id: string): void {
   }
 }
 
-/** "readout" or "panel" as a JSON source declares it; null when it does not parse or says neither. */
-export function viewKindOfSource(source: string): "readout" | "panel" | null {
-  try {
-    const kind = JSON.parse(source)?.kind;
-    return kind === "readout" || kind === "panel" ? kind : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Kind of a file an author opens, from its name and content. */
+/** Kind of a file an author opens: only an .nhs is an app source. */
 export function kindOfFile(name: string, text: string): SdkKind | null {
-  if (name.endsWith(".ts")) return "flow";
-  // One-file app source (NH Studio's .nhapp): a readout / panel JSON, otherwise an app.ts flow.
-  if (name.toLowerCase().endsWith(".nhapp")) return viewKindOfSource(text) ?? "flow";
-  if (name.endsWith(".json")) {
-    return viewKindOfSource(text);
-  }
-  return null;
+  return name.toLowerCase().endsWith(SOURCE_EXT) ? kindOfSource(text) : null;
 }
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -510,27 +545,18 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 export type ExportFile = { filename: string; mime: string; content: string | Uint8Array };
 
 /**
- * The files an app needs in the App Library: apps/<id>/{app.ts|readout.json|panel.json,
- * app.nha, meta.json, README.md}. The package bytes are the canonical ones
- * the library's own build would produce.
+ * The files an app needs in the App Library: apps/<id>/{app.nhs, app.nha,
+ * README.md}. The package bytes are the canonical ones the library's own
+ * build would produce; catalog fields (translations, license) belong in the
+ * manifest of app.nhs.
  */
 export function exportFiles(project: SdkProject, analysis: Analysis): ExportFile[] {
   if (!analysis.ok || !analysis.bytes || !analysis.package) return [];
   const manifest = analysis.package.manifest as Record<string, string>;
   const files: ExportFile[] = [
-    {
-      filename: sourceFilename(project.kind),
-      mime: project.kind === "flow" ? "text/plain" : "application/json",
-      content: project.source,
-    },
+    { filename: SOURCE_FILE, mime: "text/plain", content: project.source },
     { filename: "app.nha", mime: "application/json", content: analysis.bytes },
   ];
-  const meta = {
-    name: { en: manifest.name, ja: manifest.name, "zh-CN": manifest.name },
-    summary: { en: manifest.summary, ja: manifest.summary, "zh-CN": manifest.summary },
-    license: "MPL-2.0",
-  };
-  files.push({ filename: "meta.json", mime: "application/json", content: `${JSON.stringify(meta, null, 2)}\n` });
   files.push({ filename: "README.md", mime: "text/markdown", content: readmeFor(project, manifest, analysis) });
   return files;
 }

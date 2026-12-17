@@ -1,13 +1,18 @@
-/// <reference path="../../sdk/types/nhos.d.ts" />
 export const manifest = {
   id: "tilt",
-  name: "Tilt Alarm",
+  name: { en: "Tilt Alarm", ja: "傾きアラーム", "zh-CN": "倾斜警报" },
   version: "3.0.0",
   author: "wenzi7777",
-  summary: "Pitch and roll from the IMU; alerts active a lasting lean.",
+  summary: {
+    en: "Pitch and roll from the IMU; alerts active a lasting lean.",
+    ja: "IMU のピッチ・ロールを表示し、傾きが続くと警告。",
+    "zh-CN": "显示 IMU 俯仰与横滚角，持续倾斜时发出警报。",
+  },
   category: "care",
   icon: "level",
-} as const;
+  license: "MPL-2.0",
+  listed: false,
+};
 
 // Posture: pitch and roll from the IMU; a lean past 25 degrees held for 3 s
 // is a slouch, counted and logged with its worst angle.

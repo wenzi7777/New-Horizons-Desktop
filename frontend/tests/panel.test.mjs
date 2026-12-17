@@ -16,7 +16,8 @@ async function load() {
 }
 
 const modules = load();
-const EXAMPLE = JSON.parse(readFileSync(new URL("../src/sdk/examples/sysmon.panel.json", import.meta.url), "utf8"));
+const { compileView } = await import("../src/sdk/lib/index.mjs");
+const EXAMPLE = compileView(readFileSync(new URL("../src/sdk/examples/sysmon.nhs", import.meta.url), "utf8"));
 const clone = () => structuredClone(EXAMPLE);
 
 test("the sysmon example passes, and a readout is a panel without actions", async () => {

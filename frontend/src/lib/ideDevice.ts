@@ -39,7 +39,7 @@ export function ideTargetBlocker(device: IdeDeviceLike, minOs: string | null | u
 }
 
 export type FaultLocation = {
-  /** "app.ts:12:5", or "pc 123" when the line map does not cover it */
+  /** "app.nhs:12:5", or "pc 123" when the line map does not cover it */
   label: string;
   /** 1-based source line, or null without a map entry */
   line: number | null;
@@ -49,7 +49,7 @@ export type FaultLocation = {
 export function faultLocation(
   lines: readonly LineMapEntry[] | null | undefined,
   pc: number | null | undefined,
-  source = "app.ts",
+  source = "app.nhs",
 ): FaultLocation {
   const at = sourcePosition(lines, pc);
   return { label: formatPc(source, lines, pc), line: at ? at.line : null };

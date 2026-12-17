@@ -1,13 +1,18 @@
-/// <reference path="../../sdk/types/nhos.d.ts" />
 export const manifest = {
   id: "steps",
-  name: "Step Counter",
+  name: { en: "Step Counter", ja: "歩数計", "zh-CN": "计步器" },
   version: "3.0.0",
   author: "wenzi7777",
-  summary: "Counts heel strikes; kept across reboots, button resets.",
+  summary: {
+    en: "Counts heel strikes; kept across reboots, button resets.",
+    ja: "かかとの接地を数えます。再起動後も保持、ボタンでリセット。",
+    "zh-CN": "统计脚跟着地次数，重启后保留，按按钮清零。",
+  },
   category: "biomechanics",
   icon: "foot",
-} as const;
+  license: "MPL-2.0",
+  listed: false,
+};
 
 // Step counter: heel strikes, kept across reboots; the button resets it.
 const heel = new Region({ rows: [50, 100], cols: [0, 100], percent: true });

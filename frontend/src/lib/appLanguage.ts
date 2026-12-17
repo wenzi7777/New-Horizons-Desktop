@@ -1,4 +1,4 @@
-// Editor support for app.ts: highlighting, completion, diagnostics and the
+// Editor support for app.nhs: highlighting, completion, diagnostics and the
 // API reference.
 //
 // Highlighting is a stream tokenizer rather than a grammar: the compiler in
@@ -22,7 +22,7 @@ const CLASSES = new Set(LANGUAGE.classes);
 type State = { inComment: boolean; afterDot: boolean; afterDeclarator: boolean };
 
 export const appLanguage = StreamLanguage.define<State>({
-  name: "nhos-ts",
+  name: "nhs",
   startState: () => ({ inComment: false, afterDot: false, afterDeclarator: false }),
   token(stream: StringStream, state: State) {
     if (state.inComment) {
@@ -241,7 +241,7 @@ function memberOptions(owner: string): Completion[] {
 }
 
 /**
- * Completion for app.ts. `symbols` is the last successful compile report: the
+ * Completion for app.nhs. `symbols` is the last successful compile report: the
  * stateful objects it names complete their class's members after a dot.
  */
 export function appCompletions(symbols: () => CompileReport | null) {

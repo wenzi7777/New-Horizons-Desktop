@@ -32,8 +32,8 @@ from newhorizons_backend.app_library import (  # noqa: E402
     validate_package,
 )
 
-# Vendored byte for byte from NHOS-App-Library apps/sysmon/panel.json.
-EXAMPLE = SRC / "sdk" / "examples" / "sysmon.panel.json"
+# Vendored byte for byte from NHOS-App-Library apps/sysmon/app.nhs.
+EXAMPLE = SRC / "sdk" / "examples" / "sysmon.nhs"
 SDK_PANELSET = ROOT.parent / "NHOS-App-Library" / "sdk" / "lib" / "panelset.mjs"
 
 # The readout tests' forbidden list (test_readout_static.py), which a panel
@@ -56,8 +56,46 @@ def ts_permissions() -> dict[str, tuple[str, ...]]:
     return table
 
 
+# Catalog-only manifest fields (the SDK's LIBRARY_KEYS): never in a package.
+LIBRARY_KEYS = ("license", "listed", "homepage", "screenshots")
+
+
+def nhs_constant(text: str, name: str):
+    """`export const <name> = {...};` of an .nhs, as JSON. Enough for the
+    vendored example (constants only), not a parser for the language."""
+    start = text.index("{", text.index(f"export const {name} ="))
+    depth, i, quote = 0, start, None
+    while True:
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                break
+        i += 1
+    body = re.sub(r"^\s*//[^\n]*$", "", text[start:i + 1], flags=re.M)
+    body = re.sub(r'([{,]\s*)([A-Za-z_$][\w$]*)(\s*:)', r'\1"\2"\3', body)
+    body = re.sub(r",(\s*[}\]])", r"\1", body)
+    return json.loads(body)
+
+
 def example() -> dict:
-    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    """The package sysmon's app.nhs builds to (compileView in the SDK)."""
+    text = EXAMPLE.read_text(encoding="utf-8")
+    manifest = {}
+    for key, value in nhs_constant(text, "manifest").items():
+        if key in LIBRARY_KEYS:
+            continue
+        manifest[key] = value["en"] if key in ("name", "summary") and isinstance(value, dict) else value
+    return {"nhapp": 1, "kind": "panel", "manifest": manifest, "panel": nhs_constant(text, "panel")}
 
 
 class PermissionTableTests(unittest.TestCase):

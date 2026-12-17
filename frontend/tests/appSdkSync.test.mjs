@@ -44,15 +44,9 @@ test("the vendored authoring guide and example apps match the App Library", { sk
   const library = resolve(LIBRARY_SDK, "..");
   const copies = [["docs/authoring.md", join(library, "docs", "authoring.md")]];
   for (const name of readdirSync(join(VENDORED, "examples")).sort()) {
-    const readout = name.match(/^(.+)\.readout\.json$/);
-    const panel = name.match(/^(.+)\.panel\.json$/);
-    const flow = name.match(/^(.+)\.ts$/);
-    assert.ok(readout || panel || flow, `unexpected example ${name}`);
-    const original = readout
-      ? join(library, "apps", readout[1], "readout.json")
-      : panel
-        ? join(library, "apps", panel[1], "panel.json")
-        : join(library, "apps", flow[1], "app.ts");
+    const app = name.match(/^(.+)\.nhs$/);
+    assert.ok(app, `unexpected example ${name}`);
+    const original = join(library, "apps", app[1], "app.nhs");
     copies.push([`examples/${name}`, original]);
   }
   assert.ok(copies.length > 1, "no examples; run scripts/sync_app_sdk.sh");
@@ -67,9 +61,9 @@ test("the vendored SDK compiles every library app to its published bytes", { ski
   const sdk = await import(join(VENDORED, "lib", "index.mjs"));
   const apps = join(LIBRARY_SDK, "..", "apps");
   for (const id of readdirSync(apps)) {
-    const source = join(apps, id, "app.ts");
+    const source = join(apps, id, "app.nhs");
     if (!existsSync(source)) continue;
-    const analysis = sdk.analyzeFlow(readFileSync(source, "utf8"));
+    const analysis = sdk.analyzeSource(readFileSync(source, "utf8"));
     assert.ok(analysis.ok, `${id}: ${JSON.stringify(analysis.diagnostics)}`);
     assert.equal(new TextDecoder().decode(analysis.bytes), readFileSync(join(apps, id, "app.nha"), "utf8"), id);
   }
