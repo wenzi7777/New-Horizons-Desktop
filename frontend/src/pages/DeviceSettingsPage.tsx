@@ -1895,6 +1895,18 @@ export function DeviceSettingsPage() {
   }
 
   /** The "Illustrated" overview: live values pointing at the board's parts (lib/boardArt.ts). */
+  /** Same rules as @nhgw/host wifiAddressOf: the LAN address, never the setup AP's. */
+  function wifiAddressText(w: Record<string, unknown>): string | null {
+    if (w.wired === true) return t("addressWired");
+    const ip = typeof w.ip === "string" ? w.ip : "";
+    if (w.connected === true && ip && ip !== "0.0.0.0") {
+      const rssi = Number(w.rssi);
+      return Number.isFinite(rssi) && rssi < 0 ? `${ip} · ${rssi} dBm` : ip;
+    }
+    if (w.setup_active === true) return t("addressSetupAp");
+    return null;
+  }
+
   function heroItems(connectionSummary: string, relayId: string | undefined): CalloutItem[] {
     const items: CalloutItem[] = [];
     items.push({
@@ -1903,7 +1915,8 @@ export function DeviceSettingsPage() {
       icon: isControlUnavailable ? <WifiOff size={14} aria-hidden="true" /> : <Wifi size={14} aria-hidden="true" />,
       title: t("calloutConnection"),
       value: isControlUnavailable ? t("offline") : t("online"),
-      detail: relayId ? `${connectionSummary} · ${relayId}` : connectionSummary,
+      // The device's own address when it reports one; the relay is in the flow below.
+      detail: (!isControlUnavailable && wifiAddressText(wifi)) || (relayId ? `${connectionSummary} · ${relayId}` : connectionSummary),
       tone: isControlUnavailable ? "muted" : "ok",
     });
     items.push({
