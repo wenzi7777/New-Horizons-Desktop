@@ -1141,6 +1141,21 @@ class NewHorizonsService(
             packed[index // 4] |= code << (2 * (index % 4))
         return levels, packed.hex()
 
+    @staticmethod
+    def _csv_cell_status(cell_status: dict[str, Any] | None) -> str:
+        """The cell_status column of a frame (adaptive readout): each cell's
+        2-bit status (0 ok, 1 under, 2 over, 3 invalid) packed as on the wire
+        (4 cells a byte from bit 0) in lowercase hex, "" when every cell is ok."""
+        if cell_status is None:
+            return ""
+        codes = [int(code) & 3 for code in cell_status.get("codes") or []]
+        if not any(codes):
+            return ""
+        packed = bytearray((len(codes) + 3) // 4)
+        for index, code in enumerate(codes):
+            packed[index // 4] |= code << (2 * (index % 4))
+        return packed.hex()
+
     def _write_csv_sample(self, device_uid: str, payload: dict[str, Any]) -> float | None:
         """Appends a frame to the device's recording, starting one if needed.
         Returns how far behind real time the recording is (ms), when the
@@ -1182,6 +1197,8 @@ class NewHorizonsService(
         frame_range = payload.get("range") if isinstance(payload.get("range"), dict) else None
         # Auto range v2: which cells were re-read at a lower Vref / out of range.
         range_cells = payload.get("range_cells") if isinstance(payload.get("range_cells"), dict) else None
+        # Adaptive readout: each cell's status (ok / under / over / invalid).
+        cell_status = payload.get("cell_status") if isinstance(payload.get("cell_status"), dict) else None
         timestamp = self._csv_timestamp_ms(payload, now)
         time_ref = self._csv_time_ref(payload)
         frame_seq = int(payload.get("frame_id") or 0)
@@ -1204,8 +1221,11 @@ class NewHorizonsService(
                 # Auto range v2 (same frames): hdr_levels = the re-read levels'
                 # Vrefs ("330;100"), cell_codes = each cell's 2-bit code packed
                 # as on the wire, in hex; both empty when nothing was re-read.
+                # Adaptive readout (v2.12): cell_status = each cell's 2-bit
+                # status (0 ok, 1 under, 2 over, 3 invalid) packed the same
+                # way; empty when every cell is ok.
                 + (
-                    ["range_unit", "vref_mv", "saturated_rows", "hdr_levels", "cell_codes"]
+                    ["range_unit", "vref_mv", "saturated_rows", "hdr_levels", "cell_codes", "cell_status"]
                     if frame_range is not None
                     else []
                 )
@@ -1225,6 +1245,7 @@ class NewHorizonsService(
             + (
                 [frame_range.get("unit"), frame_range.get("vref_mv"), frame_range.get("saturated_rows")]
                 + list(self._csv_range_cells(range_cells))
+                + [self._csv_cell_status(cell_status)]
                 if frame_range is not None
                 else []
             ),

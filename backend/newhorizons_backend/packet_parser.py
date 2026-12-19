@@ -6,7 +6,9 @@ from typing import Any
 from .wire import (
     APP_EVENT_FLAG_VALUE,
     BATTERY_BYTES_V5,
+    CELL_STATUS_FLAG_FRAME_INVALID,
     EXT_APP_EVENT,
+    EXT_CELL_STATUS,
     EXT_RANGE,
     EXT_RANGE_CELLS,
     FLAG_BATTERY,
@@ -170,6 +172,21 @@ def decode_range_cells(value: bytes, cell_count: int) -> dict[str, Any] | None:
     return {"levels_mv": levels_mv, "codes": codes}
 
 
+def decode_cell_status(value: bytes, cell_count: int) -> dict[str, Any] | None:
+    """The cell_status TLV (adaptive readout, firmware v2.12, spec/PROTOCOL.md
+    3.1): whether the whole frame is invalid, and a 2-bit status per cell
+    (0 ok, 1 under, 2 over, 3 invalid: an invalid cell's value is no
+    measurement), or None when it is not one exactly for `cell_count` cells.
+    A frame without it has every cell ok."""
+    if len(value) < 1 or cell_count < 0:
+        return None
+    if len(value) != 1 + (cell_count + 3) // 4:
+        return None
+    packed = value[1:]
+    codes = [(packed[index // 4] >> (2 * (index % 4))) & 3 for index in range(cell_count)]
+    return {"frame_invalid": bool(value[0] & CELL_STATUS_FLAG_FRAME_INVALID), "codes": codes}
+
+
 def _extension_is_known(item: dict[str, Any], cell_count: int) -> bool:
     if item["type"] == EXT_APP_EVENT:
         return decode_app_event(item["value"]) is not None
@@ -177,6 +194,8 @@ def _extension_is_known(item: dict[str, Any], cell_count: int) -> bool:
         return decode_range(item["value"]) is not None
     if item["type"] == EXT_RANGE_CELLS:
         return decode_range_cells(item["value"], cell_count) is not None
+    if item["type"] == EXT_CELL_STATUS:
+        return decode_cell_status(item["value"], cell_count) is not None
     return False
 
 
@@ -360,6 +379,14 @@ def parse_binary_packet(payload: bytes, sensor_count: int | None = None, device_
         "range_cells": next(
             (decoded for decoded in (
                 decode_range_cells(item["value"], int(sensor_count)) for item in extensions if item["type"] == EXT_RANGE_CELLS
+            ) if decoded is not None),
+            None,
+        ),
+        # Adaptive readout: each cell's status (only in frames where one is
+        # not ok); None = every cell ok.
+        "cell_status": next(
+            (decoded for decoded in (
+                decode_cell_status(item["value"], int(sensor_count)) for item in extensions if item["type"] == EXT_CELL_STATUS
             ) if decoded is not None),
             None,
         ),

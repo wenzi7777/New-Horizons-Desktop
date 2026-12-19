@@ -275,6 +275,7 @@ class ArduinoResponseMixin:
             "set_vref",
             "calibration_switch",
             "set_range",
+            "set_readout",  # v2.12: set_range's new name
             "power_set_state",
             "set_imu",
             "set_mag",

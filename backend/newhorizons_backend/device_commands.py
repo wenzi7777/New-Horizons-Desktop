@@ -109,6 +109,7 @@ NORMAL_COMMANDS = SHARED_COMMANDS | {
     "set_vref",
     "calibration_switch",
     "set_range",
+    "set_readout",  # v2.12: set_range's new name
     "rfb_measure",
     "vref_sweep",
     "matrix_sample",

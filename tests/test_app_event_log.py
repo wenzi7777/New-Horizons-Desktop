@@ -405,6 +405,14 @@ class RangeColumnTests(unittest.TestCase):
         self.assertEqual((rows[0]["range_unit"], rows[0]["vref_mv"], rows[0]["saturated_rows"]), ("uS", "2000", "2"))
         # codes [0, 1, 0, 0, 2, 3], 2 bits a cell from bit 0 -> 0x04 0x0e
         self.assertEqual((rows[0]["hdr_levels"], rows[0]["cell_codes"]), ("330;100", "040e"))
+        self.assertEqual(rows[0]["cell_status"], "")  # every cell ok: no cell_status TLV
+
+    @unittest.skipUnless(FIXTURE.exists(), "NewHorizonsOS-OTA not checked out alongside")
+    def test_an_adaptive_frame_records_each_cells_status(self):
+        rows = self.record("range_adaptive")
+        self.assertEqual(len(rows), 1)
+        # status [0, 0, 1, 3, 0, 2], 2 bits a cell from bit 0 -> 0xd0 0x08
+        self.assertEqual(rows[0]["cell_status"], "d008")
 
     @unittest.skipUnless(FIXTURE.exists(), "NewHorizonsOS-OTA not checked out alongside")
     def test_a_frame_without_the_tlv_has_no_range_columns(self):

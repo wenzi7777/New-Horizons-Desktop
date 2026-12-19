@@ -82,12 +82,25 @@ class FirmwarePacketFixtureTest(unittest.TestCase):
                 # range_cells (auto range v2) only in frames with re-read or
                 # out-of-range cells; its length depends on the cell count.
                 self.assertEqual(parsed["range_cells"], expect.get("range_cells"))
+                # cell_status (adaptive readout, v2.12) only in frames with a
+                # cell that is not ok; None = every cell ok.
+                self.assertEqual(parsed["cell_status"], expect.get("cell_status"))
                 self.assertEqual(
                     len(parsed["extensions"]),
                     len(expected_events)
                     + (1 if expect.get("range") is not None else 0)
-                    + (1 if expect.get("range_cells") is not None else 0),
+                    + (1 if expect.get("range_cells") is not None else 0)
+                    + (1 if expect.get("cell_status") is not None else 0),
                 )
+
+    def test_cell_status_decodes_and_rejects_wrong_lengths(self):
+        from newhorizons_backend.packet_parser import decode_cell_status
+
+        # flags (frame invalid), then cells 0..4 = ok, under, over, invalid, under
+        value = bytes([0x01, 0b11100100, 0b00000001])
+        self.assertEqual(decode_cell_status(value, 5), {"frame_invalid": True, "codes": [0, 1, 2, 3, 1]})
+        self.assertIsNone(decode_cell_status(value, 9))  # wrong length for the count
+        self.assertIsNone(decode_cell_status(b"", 0))
 
     def test_every_parsed_packet_is_json(self):
         # The parsed packet is the visualization payload the browser gets as

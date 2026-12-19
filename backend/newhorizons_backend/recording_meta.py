@@ -44,7 +44,12 @@ properly::
                         (the re-read levels' Vrefs, "330;100") and cell_codes
                         (2 bits a cell, packed as on the wire, hex: 0 frame
                         Vref, 1/2 re-read at that level, 3 out of range, a
-                        lower bound), both empty when nothing was re-read.
+                        lower bound), both empty when nothing was re-read;
+                        the adaptive readout's per-cell status in
+                        cell_status (2 bits a cell, packed the same way:
+                        0 ok, 1 under, 2 over, 3 invalid -- an invalid
+                        cell's value is no measurement), empty when every
+                        cell was ok.
     battery_at_start {soc_percent, vbat_mv}
     status_received_at  when the status the fields above came from arrived;
                         null = no full status yet (fields filled in later)
