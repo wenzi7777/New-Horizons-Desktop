@@ -93,6 +93,12 @@ export type VisualizationEntry = {
   } | null;
   /** TIA-CTL v2.0.F: how this frame was read (range TLV); null on other boards. */
   range?: { unit?: string; auto?: boolean; vref_mv?: number; saturated_rows?: number } | null;
+  /**
+   * Adaptive readout (firmware v2.12): each cell's status, by stream index --
+   * 0 ok, 1 under, 2 over (a lower bound), 3 invalid (no measurement).
+   * Absent / null: every cell ok.
+   */
+  cell_status?: { frame_invalid?: boolean; codes?: number[] } | null;
 };
 
 export type GatewayClaimEntry = {

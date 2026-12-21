@@ -1,6 +1,6 @@
 // What a device's pressure values are, for the live card: ADC mV (every
 // board), or on TIA-CTL v2.0.F conductance in µS with Vref set by hand or by
-// smart Vref -- and the Vref itself, which smart Vref moves while it runs.
+// auto range -- and the Vref itself, which auto range moves while it runs.
 //
 // The frame's range TLV (spec/PROTOCOL.md 3.1) says how that very frame was
 // read, Vref included, so it wins; status.range / status.vref are the
@@ -16,7 +16,7 @@ export interface ReadingModeView {
   unit: 'mV' | 'uS';
   /** Vref (mV); null on a board without a Vref DAC, or when it is not known. */
   vrefMv: number | null;
-  /** vrefMv is this frame's own (it follows smart Vref live). */
+  /** vrefMv is this frame's own (it follows auto range live). */
   live: boolean;
   /** Rows at the rail in this frame (from the stream only). */
   saturatedRows: number | null;
@@ -59,7 +59,7 @@ export function readingModeOf(frameRange: unknown, status: unknown): ReadingMode
 }
 
 /**
- * The card's one line, e.g. "Conductance µS · smart Vref 412 mV": `text`
+ * The card's one line, e.g. "Conductance µS · auto range 412 mV": `text`
  * looks up the app's strings by key (readingCard_<mode>, readingCardVref,
  * readingCardVrefManual, readingCardVrefSmart; {mv} for the value).
  */

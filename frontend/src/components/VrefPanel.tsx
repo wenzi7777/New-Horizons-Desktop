@@ -43,7 +43,7 @@ const VREF_MAX_MV = 2000;
 
 type VrefZone = "auto" | "safe" | "raised" | "near" | "risk" | "unknown";
 // raw = ADC mV (every board's way); conductance = µS from the measured Rfb;
-// auto = conductance with smart Vref. "virtual" (before firmware v2.2) is gone.
+// auto = conductance with auto range. "virtual" (before firmware v2.2) is gone.
 type RangeModeName = "raw" | "conductance" | "auto";
 const RANGE_MODES: RangeModeName[] = ["raw", "conductance", "auto"];
 
@@ -127,6 +127,10 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const autoPolicy = range.auto_policy && typeof range.auto_policy === "object" ? (range.auto_policy as Record<string, unknown>) : null;
   const ruleNow: "v2" | "legacy" = autoPolicy?.rule === "legacy" ? "legacy" : "v2";
   const hdrNow = autoPolicy?.hdr !== false;
+  // v2.12: the adaptive readout (set_readout). Firmware without it has no
+  // range.readout, and then the switch is not offered.
+  const readout = range.readout && typeof range.readout === "object" ? (range.readout as Record<string, unknown>) : null;
+  const adaptiveNow = readout?.adaptive === true;
   const knownRows = num(range.rfb_known_rows) ?? 0;
   // Firmware with the per-Vref calibration table reports cal_table_rows; older
   // firmware computes conductance from Rfb alone, so there Rfb is enough.
@@ -159,6 +163,8 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const [sweepSolderedRfb, setSweepSolderedRfb] = useState("");
   const [sweep, setSweep] = useState<SweepResult | null>(null);
 
+  const [adaptiveDraft, setAdaptiveDraft] = useState(adaptiveNow);
+  useEffect(() => { setAdaptiveDraft(adaptiveNow); }, [adaptiveNow]);
   const [hdrDraft, setHdrDraft] = useState(hdrNow);
   useEffect(() => { setHdrDraft(hdrNow); }, [hdrNow]);
   useEffect(() => { setLeakDraft(leakNow); }, [leakNow]);
@@ -203,7 +209,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const saturatedRows = num(range.saturated_rows);
   // A table that came back from this very measurement counts even if `range` did not.
   const rfbValid = knownRows > 0 || (rfbRows?.some((row) => row.rfb_ohm > 0) ?? false);
-  // What conductance and smart Vref need: the calibration table (rfb_measure).
+  // What conductance and auto range need: the calibration table (rfb_measure).
   const calibrated = calTableRows !== null ? calTableRows > 0 : rfbValid;
 
   // Sends with the numbers typed; an empty or non-numeric field stops here.
@@ -375,6 +381,43 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
           <p className="field-hint">{t("rfbUnmeasuredRowsHint").replace("{n}", String(unmeasuredRows))}</p>
         ) : null}
       </div>
+
+      {readout && modeNow !== "raw" ? (
+        <div className="settings-subsection">
+          <h4>{t("readoutTitle")}</h4>
+          <div className="field-grid">
+            <div className="field">
+              <label>{t("readoutAdaptive")}</label>
+              <Toggle checked={adaptiveDraft} disabled={working || !calibrated} label={t("readoutAdaptive")} onChange={setAdaptiveDraft} />
+            </div>
+            <div className="field settings-field-action">
+              <button
+                className="button"
+                type="button"
+                disabled={working || adaptiveDraft === adaptiveNow}
+                onClick={() => void send("set_readout", t("rangeApply"), { adaptive: adaptiveDraft })}
+              >
+                {busy === "set_readout" ? t("running") : t("rangeApply")}
+              </button>
+            </div>
+          </div>
+          <p className="field-hint">{t("readoutAdaptiveHint")}</p>
+          {adaptiveNow ? (
+            <p className="field-hint">
+              {tv("readoutStatus", {
+                period: ((num(readout.frame_period_us) ?? 0) / 1000).toFixed(1),
+                max: ((num(readout.frame_period_max_us) ?? 0) / 1000).toFixed(1),
+                floor: num(readout.fps_floor) ?? 45,
+                misses: num(readout.floor_misses) ?? 0,
+                slots: num(readout.tracker_slots) ?? 0,
+                skips: num(readout.tracker_skips) ?? 0,
+                invalid: num(readout.invalid_cells) ?? 0,
+                over: num(readout.over_cells) ?? 0,
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {modeNow === "auto" ? (
         <div className="settings-subsection">

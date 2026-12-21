@@ -109,6 +109,8 @@ type DisplayPoint = {
   xRatio: number;
   yRatio: number;
   label: string;
+  /** Adaptive readout status (0 ok, 1 under, 2 over, 3 invalid). */
+  status: number;
 };
 
 type MatrixView = {
@@ -116,6 +118,8 @@ type MatrixView = {
   cols: number;
   values: number[][];
   rawValues: number[][] | null;
+  // Adaptive readout: each drawn cell's status (CELL_* below); null = all ok.
+  status: number[][] | null;
   // The stream index shown in each grid cell, after any mirroring -- what
   // its P label (lib/sensorLabel.ts) is made from.
   indices: number[][];
@@ -126,6 +130,19 @@ type MatrixView = {
   points: DisplayPoint[];
   usesProfileSensors: boolean;
 };
+
+// The adaptive readout's per-cell status (spec/PROTOCOL.md 3.1, cell_status).
+const CELL_OVER = 2;
+const CELL_INVALID = 3;
+
+/** Each stream index's status code; null when the frame carries none (all ok). */
+function cellStatusCodes(item: VisualizationEntry | undefined, count: number): number[] | null {
+  const block = item?.cell_status;
+  if (!block || typeof block !== "object") return null;
+  if (block.frame_invalid === true) return new Array(count).fill(CELL_INVALID);
+  const codes = Array.isArray(block.codes) ? block.codes : [];
+  return codes.length === count ? codes.map((code) => (Number.isInteger(code) ? code & 3 : 0)) : null;
+}
 
 function pinNumbers(value: unknown): number[] | null {
   if (!Array.isArray(value)) return null;
@@ -505,6 +522,7 @@ function buildMatrixView(
   }
   const rows = Math.max(1, shape.rows);
   const cols = Math.max(1, shape.cols);
+  const codes = cellStatusCodes(item, source.length);
   const sensors = Array.isArray(profile?.sensors) ? profile.sensors : [];
   const enabledSensors = sensors
     .filter((sensor) => sensor && sensor.enabled !== false)
@@ -519,6 +537,7 @@ function buildMatrixView(
         xRatio: colMirror ? 1 - x : x,
         yRatio: rowMirror ? 1 - y : y,
         label: String(sensor.label ?? streamSensorLabel(index)),
+        status: codes?.[index] ?? 0,
       };
     })
     .filter((sensor): sensor is DisplayPoint => Boolean(sensor));
@@ -529,6 +548,7 @@ function buildMatrixView(
       cols,
       values: [],
       rawValues: null,
+      status: null,
       indices: [],
       rowLabels: null,
       colLabels: null,
@@ -547,6 +567,8 @@ function buildMatrixView(
     ? indices.map((row) => row.map((sourceIndex) => asFiniteNumber(rawSource[sourceIndex], 0)))
     : null;
 
+  const status = codes ? indices.map((row) => row.map((sourceIndex) => codes[sourceIndex] ?? 0)) : null;
+
   const points = values.flatMap((row, rowIndex) =>
     row.map((value, colIndex) => ({
       index: indices[rowIndex][colIndex],
@@ -555,6 +577,7 @@ function buildMatrixView(
       yRatio: grid.rows <= 1 ? 0.5 : rowIndex / (grid.rows - 1),
       // The sensor actually drawn here: mirroring moves it, not its number.
       label: streamSensorLabel(indices[rowIndex][colIndex]),
+      status: codes?.[indices[rowIndex][colIndex]] ?? 0,
     })),
   );
 
@@ -566,6 +589,7 @@ function buildMatrixView(
     cols: grid.cols,
     values,
     rawValues,
+    status,
     indices,
     rowLabels: drawnPins?.rows ?? null,
     colLabels: drawnPins?.cols ?? null,
@@ -740,10 +764,31 @@ function PressureHeatmap2D({
           const value = asFiniteNumber(currentMatrix.values[row]?.[col], 0);
           const x = gutterLeft + gap + col * (cellWidth + gap);
           const y = gutterTop + gap + row * (cellHeight + gap);
-          context.fillStyle = cssColorForValue(value, currentRange);
+          const cellStatus = currentMatrix.status?.[row]?.[col] ?? 0;
+          // Invalid: no measurement this frame -- grey, "—", never a colour.
+          const invalid = cellStatus === CELL_INVALID;
+          const over = cellStatus === CELL_OVER;
+          const corner = Math.min(6, cellWidth * 0.18, cellHeight * 0.18);
+          context.fillStyle = invalid ? "#3a3f46" : cssColorForValue(value, currentRange);
           context.beginPath();
-          context.roundRect(x, y, cellWidth, cellHeight, Math.min(6, cellWidth * 0.18, cellHeight * 0.18));
+          context.roundRect(x, y, cellWidth, cellHeight, corner);
           context.fill();
+          if (over) {
+            // Over range: the value is only a lower bound.
+            context.save();
+            context.strokeStyle = "#ff5a4f";
+            context.lineWidth = 2;
+            context.beginPath();
+            context.roundRect(x + 1, y + 1, cellWidth - 2, cellHeight - 2, corner);
+            context.stroke();
+            context.restore();
+          }
+          if (invalid) {
+            context.save();
+            context.fillStyle = "rgba(235, 238, 242, 0.7)";
+            context.fillText("—", x + cellWidth / 2, y + cellHeight / 2);
+            context.restore();
+          }
           if (showLabels) {
             // The sensor's P number (same as the CSV column), in the corner.
             const index = currentMatrix.indices[row]?.[col];
@@ -757,9 +802,11 @@ function PressureHeatmap2D({
               context.restore();
             }
           }
-          if (showText) {
+          if (showText && !invalid) {
             context.fillStyle = "#101317";
-            if (showRaw) {
+            if (over) {
+              context.fillText(`≥${value.toFixed(1)}`, x + cellWidth / 2, y + cellHeight / 2);
+            } else if (showRaw) {
               const rawValue = asFiniteNumber(rawGrid[row]?.[col], 0);
               context.fillText(value.toFixed(1), x + cellWidth / 2, y + cellHeight / 2 - cellHeight * 0.16);
               context.fillText(`raw ${rawValue.toFixed(0)}`, x + cellWidth / 2, y + cellHeight / 2 + cellHeight * 0.2);
@@ -830,12 +877,13 @@ function PressureHeatmap2D({
                   top: `${screenPoint.top}px`,
                   width: `${34 * dotSize}px`,
                   height: `${34 * dotSize}px`,
-                  background: cssColorForValue(point.value, range),
+                  background: point.status === CELL_INVALID ? "#3a3f46" : cssColorForValue(point.value, range),
+                  outline: point.status === CELL_OVER ? "2px solid #ff5a4f" : undefined,
                 }}
-                title={`${point.label}: ${point.value.toFixed(1)}`}
+                title={`${point.label}: ${point.status === CELL_INVALID ? "—" : `${point.status === CELL_OVER ? "≥" : ""}${point.value.toFixed(1)}`}`}
               >
                 <small className="profile-dot-label">{point.label}</small>
-                <span>{point.value.toFixed(0)}</span>
+                <span>{point.status === CELL_INVALID ? "—" : `${point.status === CELL_OVER ? "≥" : ""}${point.value.toFixed(0)}`}</span>
               </div>
             );
           })}
@@ -1590,7 +1638,7 @@ export function VisualizationPage() {
           });
           const title = normalizedDevice?.displayName || safeDisplayName(device, deviceUid);
           // How the values are read (ADC mV / conductance, manual or smart
-          // Vref): the frame's own range wins, so smart Vref's Vref is live.
+          // Vref): the frame's own range wins, so auto range's Vref is live.
           const readingText = readingModeText(readingModeOf(item?.range, cardStatus), t)
             + (hasEnabledCalibration ? ` · ${t("readingCardCalibrated")}` : "");
           const imuHistory = imuHistoryFor(deviceUid);
@@ -1768,6 +1816,9 @@ export function VisualizationPage() {
                   <PressureHeatmap2D matrix={matrix} range={activeRange} profile={profile} dotSize={dotSize} />
                 )}
               </div>
+              {item?.cell_status ? (
+                <p className="field-hint">{t(item.cell_status.frame_invalid ? "cellStatusFrameInvalid" : "cellStatusLegend")}</p>
+              ) : null}
             </article>
           );
         })}
