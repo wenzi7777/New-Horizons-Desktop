@@ -43,6 +43,9 @@ const STRAP_MARGIN_MV = 700;
 const STRAP_RISK_MV = 800;
 // kVrefAbsoluteMaxMv: the most the firmware lets the operator ask for.
 const VREF_MAX_MV = 2000;
+// set_range col_series_ohm (firmware v2.12.0-beta.8): the v2.0.F default and the most it takes.
+const SERIES_DEFAULT_OHM = 25;
+const SERIES_MAX_OHM = 200;
 
 type VrefZone = "auto" | "safe" | "raised" | "near" | "risk" | "unknown";
 // raw = ADC mV (every board's way); conductance = µS from the measured Rfb;
@@ -170,6 +173,10 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   useEffect(() => { setAdaptiveDraft(adaptiveNow); }, [adaptiveNow]);
   const [hdrDraft, setHdrDraft] = useState(hdrNow);
   useEffect(() => { setHdrDraft(hdrNow); }, [hdrNow]);
+  // v2.12.0-beta.8: the column's series resistance taken off conductance (null: older firmware).
+  const seriesNow = num(range.col_series_ohm);
+  const [seriesDraft, setSeriesDraft] = useState(seriesNow !== null ? String(seriesNow) : "");
+  useEffect(() => { if (seriesNow !== null) setSeriesDraft(String(seriesNow)); }, [seriesNow]);
   useEffect(() => { setLeakDraft(leakNow); }, [leakNow]);
   useEffect(() => { setModeDraft(modeNow); }, [modeNow]);
   useEffect(() => { if (currentMv !== null) setVrefDraft(String(currentMv)); }, [currentMv]);
@@ -314,34 +321,82 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   // Rows without a measured Rfb read 0 in conductance: fine where none is soldered.
   const unmeasuredRows = rfbRowCount > 0 ? rfbRowCount - measuredRfb.length : 0;
 
+  // Reading corrections: one form, one Apply (set_range for the range's own
+  // switches, set_readout for the adaptive readout on its own).
+  const showHdr = modeNow === "auto" && autoPolicy !== null;
+  const showAdaptive = readout !== null && modeNow === "conductance" && (devMode || adaptiveNow);
+  const seriesValue = fieldNumber(seriesDraft);
+  const seriesInvalid = seriesNow !== null && (seriesValue === null || seriesValue < 0 || seriesValue > SERIES_MAX_OHM);
+  const seriesDirty = seriesNow !== null && !seriesInvalid && seriesValue !== seriesNow;
+  const hdrDirty = showHdr && (hdrDraft !== hdrNow || ruleNow !== "v2");
+  const leakDirty = leakDraft !== leakNow;
+  const adaptiveDirty = showAdaptive && adaptiveDraft !== adaptiveNow;
+  const correctionsDirty = leakDirty || seriesDirty || hdrDirty || adaptiveDirty;
+
+  async function applyCorrections() {
+    const payload: Record<string, unknown> = {};
+    if (leakDirty) payload.leak_comp = leakDraft;
+    if (seriesDirty && seriesValue !== null) payload.col_series_ohm = seriesValue;
+    if (hdrDirty) payload.auto_policy = { rule: "v2", hdr: hdrDraft };
+    if (Object.keys(payload).length > 0 && !(await send("set_range", t("rangeApply"), payload))) return;
+    if (adaptiveDirty) await send("set_readout", t("rangeApply"), { adaptive: adaptiveDraft });
+  }
+
+  function revertCorrections() {
+    setLeakDraft(leakNow);
+    setHdrDraft(hdrNow);
+    setAdaptiveDraft(adaptiveNow);
+    setSeriesDraft(seriesNow !== null ? String(seriesNow) : "");
+  }
+
+  const readoutLine = readout
+    ? tv("readoutStatus", {
+      period: ((num(readout.frame_period_us) ?? 0) / 1000).toFixed(1),
+      max: ((num(readout.frame_period_max_us) ?? 0) / 1000).toFixed(1),
+      floor: num(readout.fps_floor) ?? 45,
+      misses: num(readout.floor_misses) ?? 0,
+      slots: num(readout.tracker_slots) ?? 0,
+      skips: num(readout.tracker_skips) ?? 0,
+      invalid: num(readout.invalid_cells) ?? 0,
+      over: num(readout.over_cells) ?? 0,
+    })
+    : null;
+  const strapNotice = strapState
+    ? (
+      <p className={strapState === "loaded" || strapState === "unverified" ? "notice" : "field-hint"}>
+        {tv(`vrefStrapStatus_${strapState}`, { ceil: strapCeilingMv ?? "-", load: strapLoadNs !== null ? (strapLoadNs / 1000).toFixed(1) : "-" })}
+      </p>
+    )
+    : null;
+
   return (
     <>
       {usbPowerWarning ? <p className="notice">{t("rfbUsbPowerWarning")}</p> : null}
       {error ? <p className="notice error">{error}</p> : null}
 
       <div className="metric-row vref-status">
+        <div className="metric">
+          <div className="metric-label">{t("rangeMode")}</div>
+          <div className="metric-value">{t(`rangeModeShort_${modeNow}`)}</div>
+          <div className="field-hint">{modeNow === "raw" ? "mV" : "µS"}</div>
+        </div>
         <div className={`metric vref-zone-${zone}`}>
           <div className="metric-label">{t("vrefMv")}</div>
           <div className="metric-value">{currentMv !== null ? `${currentMv} mV` : "-"}</div>
           <div className="field-hint">{t(`vrefZone_${zone}`)}</div>
         </div>
         <div className="metric">
-          <div className="metric-label">{t("rfbValue")}</div>
-          <div className="metric-value">{rfbMedian !== null ? kOhm(rfbMedian) : "-"}</div>
-          <div className="field-hint">{rfbValid ? `${measuredRfb.length}/${rfbRowCount} ${t("rfbRowsMeasured")}` : t("rfbNotMeasured")}</div>
-        </div>
-        <div className="metric">
-          <div className="metric-label">{t("rangeSaturatedShort")}</div>
-          <div className="metric-value">{saturatedRows ?? "-"}</div>
-          <div className="field-hint">{calibrationOn ? t("calSwitchStateOn") : t("calSwitchStateOff")}</div>
+          <div className="metric-label">{t("vrefCalibrationMetric")}</div>
+          <div className="metric-value">{calibrated ? `${measuredRfb.length}/${rfbRowCount}` : "-"}</div>
+          <div className="field-hint">{calibrated ? t("rfbRowsMeasured") : t("rfbNotMeasured")}</div>
         </div>
       </div>
 
+      {/* 1. How the device reads: the one choice most people make here. */}
       <div className="settings-subsection">
         <h4>{t("vrefReadingTitle")}</h4>
         <div className="field-grid">
           <div className="field">
-            <label>{t("rangeMode")}</label>
             <ChoiceSegment<RangeModeName>
               label={t("rangeMode")}
               value={modeDraft}
@@ -368,177 +423,120 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             </button>
           </div>
         </div>
-        <p className="field-hint">
-          {modeDraft === "raw"
-            ? t("rangeModeRawHint")
-            : modeDraft === "conductance"
-              ? t("rangeModeConductanceHint")
-              : t("rangeModeAutoHint").replace("{ceil}", String(autoCeilingMv ?? DEFAULT_LIMIT_MV))}
-        </p>
+        <p className="field-hint">{t(`rangeModeSummary_${modeDraft}`)}</p>
+        <details className="field-hint vref-mode-detail">
+          <summary>{t("rangeModeDetails")}</summary>
+          <p>
+            {modeDraft === "raw"
+              ? t("rangeModeRawHint")
+              : modeDraft === "conductance"
+                ? t("rangeModeConductanceHint")
+                : t("rangeModeAutoHint").replace("{ceil}", String(autoCeilingMv ?? DEFAULT_LIMIT_MV))}
+          </p>
+          {modeDraft !== "raw" ? <p>{t("rangeConductanceCalibrationHint")}</p> : null}
+        </details>
         {!calibrated ? (
           <div className="notice vref-needs-rfb">
             <span>{t("rangeNeedsRfb")}</span>
             <button className="button" type="button" disabled={working} onClick={() => void measureRfb()}>{busy === "rfb_measure" ? t("running") : t("rfbMeasure")}</button>
           </div>
         ) : null}
-        {modeNow !== "raw" ? <p className="notice">{t("rangeConductanceCalibrationHint")}</p> : null}
         {modeNow !== "raw" && rfbValid && unmeasuredRows > 0 ? (
           <p className="field-hint">{t("rfbUnmeasuredRowsHint").replace("{n}", String(unmeasuredRows))}</p>
         ) : null}
       </div>
 
-      {readout && modeNow === "auto" && adaptiveNow ? (
-        <div className="settings-subsection">
-          <p className="field-hint">
-            {tv("readoutStatus", {
-              period: ((num(readout.frame_period_us) ?? 0) / 1000).toFixed(1),
-              max: ((num(readout.frame_period_max_us) ?? 0) / 1000).toFixed(1),
-              floor: num(readout.fps_floor) ?? 45,
-              misses: num(readout.floor_misses) ?? 0,
-              slots: num(readout.tracker_slots) ?? 0,
-              skips: num(readout.tracker_skips) ?? 0,
-              invalid: num(readout.invalid_cells) ?? 0,
-              over: num(readout.over_cells) ?? 0,
-            })}
-          </p>
-        </div>
-      ) : null}
-
-      {readout && modeNow === "conductance" && (devMode || adaptiveNow) ? (
-        <div className="settings-subsection">
-          <h4>{t("readoutTitle")}</h4>
-          <div className="field-grid">
-            <div className="field">
-              <label>{t("readoutAdaptive")}</label>
-              <Toggle checked={adaptiveDraft} disabled={working || !calibrated} label={t("readoutAdaptive")} onChange={setAdaptiveDraft} />
-            </div>
-            <div className="field settings-field-action">
-              <button
-                className="button"
-                type="button"
-                disabled={working || adaptiveDraft === adaptiveNow}
-                onClick={() => void send("set_readout", t("rangeApply"), { adaptive: adaptiveDraft })}
-              >
-                {busy === "set_readout" ? t("running") : t("rangeApply")}
-              </button>
-            </div>
-          </div>
-          <p className="field-hint">{t("readoutAdaptiveHint")}</p>
-          {adaptiveNow ? (
-            <p className="field-hint">
-              {tv("readoutStatus", {
-                period: ((num(readout.frame_period_us) ?? 0) / 1000).toFixed(1),
-                max: ((num(readout.frame_period_max_us) ?? 0) / 1000).toFixed(1),
-                floor: num(readout.fps_floor) ?? 45,
-                misses: num(readout.floor_misses) ?? 0,
-                slots: num(readout.tracker_slots) ?? 0,
-                skips: num(readout.tracker_skips) ?? 0,
-                invalid: num(readout.invalid_cells) ?? 0,
-                over: num(readout.over_cells) ?? 0,
-              })}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {modeNow === "auto" ? (
-        <div className="settings-subsection">
-          <h4>{t("vrefControlTitle")}</h4>
-          <p className="field-hint">
-            {t("vrefSmartStatus")
-              .replace("{mv}", currentMv !== null ? String(currentMv) : "-")
-              .replace("{ceil}", autoCeilingMv !== null ? String(autoCeilingMv) : "-")
-              .replace("{steps}", String(autoSteps ?? 0))}
-          </p>
-          {autoCeilingBy === "table" && strapCeilingMv !== null && calTableTopMv !== null && strapCeilingMv > calTableTopMv ? (
-            <div className="notice vref-needs-rfb">
-              <span>{tv("vrefAutoTableShort", { top: calTableTopMv, strap: strapCeilingMv })}</span>
-              <button className="button" type="button" disabled={working} onClick={() => void measureRfb()}>{busy === "rfb_measure" ? t("running") : t("rfbMeasure")}</button>
-            </div>
-          ) : null}
-          {autoPolicy ? (
-            <>
-              <div className="field-grid">
-                <div className="field">
-                  <label>{t("autoPolicyHdr")}</label>
-                  <Toggle checked={hdrDraft} disabled={working} label={t("autoPolicyHdr")} onChange={setHdrDraft} />
-                </div>
-                <div className="field settings-field-action">
-                  <button
-                    className="button"
-                    type="button"
-                    disabled={working || (ruleNow === "v2" && hdrDraft === hdrNow)}
-                    onClick={() => void send("set_range", t("rangeApply"), { auto_policy: { rule: "v2", hdr: hdrDraft } })}
-                  >
-                    {t("rangeApply")}
-                  </button>
-                </div>
+      {/* 2. Vref: chosen by the device in auto range, set by hand otherwise. */}
+      <div className="settings-subsection">
+        <h4>{t("vrefControlTitle")}</h4>
+        {modeNow === "auto" ? (
+          <>
+            <p className="field-hint">{tv("vrefAutoLine", { mv: currentMv ?? "-", ceil: autoCeilingMv ?? "-" })}</p>
+            {autoCeilingBy === "table" && strapCeilingMv !== null && calTableTopMv !== null && strapCeilingMv > calTableTopMv ? (
+              <div className="notice vref-needs-rfb">
+                <span>{tv("vrefAutoTableShort", { top: calTableTopMv, strap: strapCeilingMv })}</span>
+                <button className="button" type="button" disabled={working} onClick={() => void measureRfb()}>{busy === "rfb_measure" ? t("running") : t("rfbMeasure")}</button>
               </div>
-              <p className="field-hint">{t("autoPolicyHint")}</p>
-              {ruleNow === "v2" ? (
-                <p className="field-hint">
-                  {tv("autoPolicyStatus", {
-                    clip: num(range.auto_clip_drops) ?? 0,
-                    early: num(range.auto_early_drops) ?? 0,
-                    raise: num(range.auto_raises) ?? 0,
-                    hdr: num(range.hdr_frames) ?? 0,
-                    us: num(range.hdr_last_us) ?? 0,
-                    out: num(range.out_of_range_cells) ?? 0,
-                  })}
-                </p>
-              ) : null}
-            </>
-          ) : null}
-          {autoCeilingBy === "strap" && strapState && strapState !== "clear" ? (
-            <p className={strapState === "loaded" || strapState === "unverified" ? "notice" : "field-hint"}>
-              {tv(`vrefStrapStatus_${strapState}`, { ceil: strapCeilingMv ?? "-", load: strapLoadNs !== null ? (strapLoadNs / 1000).toFixed(1) : "-" })}
-            </p>
-          ) : null}
-        </div>
-      ) : (
-        <div className="settings-subsection">
-          <h4>{t("vrefControlTitle")}</h4>
-          <div className="vref-slider">
-            <input
-              type="range"
-              min={MIN_VREF_MV}
-              max={sliderMax}
-              step="10"
-              value={Math.min(Math.max(draftMv, MIN_VREF_MV), sliderMax)}
-              disabled={working}
-              aria-label={t("vrefInputLabel")}
-              onChange={(event) => setVrefDraft(event.target.value)}
-            />
-            <input type="number" min={MIN_VREF_MV} max={sliderMax} step="10" value={vrefDraft} aria-label={t("vrefInputLabel")} onChange={(event) => setVrefDraft(event.target.value)} />
-            <span>mV</span>
-          </div>
-          <div className="vref-zone-bar" aria-hidden="true">
-            <span className="safe" style={{ flexGrow: share(MIN_VREF_MV, marginMv) }} />
-            <span className="near" style={{ flexGrow: share(marginMv, riskMv) }} />
-            <span className="risk" style={{ flexGrow: share(riskMv, sliderMax) }} />
-          </div>
-          <p className="field-hint">{t(strapVerifiedMv !== null && strapVerifiedMv > STRAP_MARGIN_MV ? "vrefZoneLegendVerified" : "vrefZoneLegend")}</p>
-          {strapOpen && draftMv > (limitMv ?? DEFAULT_LIMIT_MV) ? <p className="field-hint">{t("vrefAboveLimitApplyHint")}</p> : null}
-          <div className="actions compact">
-            <button className="button primary" type="button" disabled={working} onClick={() => void applyVref()}>{busy === "set_vref" ? t("running") : t("vrefApply")}</button>
-            <button className="button" type="button" disabled={working || currentMv === SAFE_VREF_MV} onClick={() => void send("set_vref", t("vrefReset"), { mv: SAFE_VREF_MV })}>{t("vrefReset")}</button>
-          </div>
-        </div>
-      )}
+            ) : null}
+            {autoCeilingBy === "strap" && strapState && strapState !== "clear" ? strapNotice : null}
+          </>
+        ) : (
+          <>
+            <div className="vref-slider">
+              <input
+                type="range"
+                min={MIN_VREF_MV}
+                max={sliderMax}
+                step="10"
+                value={Math.min(Math.max(draftMv, MIN_VREF_MV), sliderMax)}
+                disabled={working}
+                aria-label={t("vrefInputLabel")}
+                onChange={(event) => setVrefDraft(event.target.value)}
+              />
+              <input type="number" min={MIN_VREF_MV} max={sliderMax} step="10" value={vrefDraft} aria-label={t("vrefInputLabel")} onChange={(event) => setVrefDraft(event.target.value)} />
+              <span>mV</span>
+            </div>
+            <div className="vref-zone-bar" aria-hidden="true">
+              <span className="safe" style={{ flexGrow: share(MIN_VREF_MV, marginMv) }} />
+              <span className="near" style={{ flexGrow: share(marginMv, riskMv) }} />
+              <span className="risk" style={{ flexGrow: share(riskMv, sliderMax) }} />
+            </div>
+            <p className="field-hint">{t(strapVerifiedMv !== null && strapVerifiedMv > STRAP_MARGIN_MV ? "vrefZoneLegendVerified" : "vrefZoneLegend")}</p>
+            {strapOpen && draftMv > (limitMv ?? DEFAULT_LIMIT_MV) ? <p className="field-hint">{t("vrefAboveLimitApplyHint")}</p> : null}
+            <div className="actions compact">
+              <button className="button primary" type="button" disabled={working} onClick={() => void applyVref()}>{busy === "set_vref" ? t("running") : t("vrefApply")}</button>
+              <button className="button" type="button" disabled={working || currentMv === SAFE_VREF_MV} onClick={() => void send("set_vref", t("vrefReset"), { mv: SAFE_VREF_MV })}>{t("vrefReset")}</button>
+            </div>
+          </>
+        )}
+      </div>
 
       <details className="settings-more">
         <summary>{t("vrefToolsTitle")}</summary>
         <div className="settings-more-body">
+          {/* Corrections: every switch is a draft, one Apply sends them. */}
           <div className="settings-subsection">
-            <h4>{t("vrefAdvancedRangeTitle")}</h4>
+            <h4>{t("readingCorrectionTitle")}</h4>
             <div className="field-grid">
               <div className="field">
                 <label>{t("rangeLeak")}</label>
                 <Toggle checked={leakDraft} disabled={working} label={t("rangeLeak")} onChange={setLeakDraft} />
               </div>
-              <div className="field settings-field-action">
-                <button className="button" type="button" disabled={working || leakDraft === leakNow} onClick={() => void send("set_range", t("rangeApply"), { leak_comp: leakDraft })}>{t("rangeApply")}</button>
-              </div>
+              {seriesNow !== null ? (
+                <div className="field">
+                  <label>{t("colSeriesOhm")}</label>
+                  <div className="input-with-unit">
+                    <input type="number" min="0" max={SERIES_MAX_OHM} step="1" value={seriesDraft} disabled={working} aria-label={t("colSeriesOhm")} onChange={(event) => setSeriesDraft(event.target.value)} />
+                    <span>Ω</span>
+                    <button className="button" type="button" disabled={working || seriesValue === SERIES_DEFAULT_OHM} onClick={() => setSeriesDraft(String(SERIES_DEFAULT_OHM))}>{tv("colSeriesDefault", { ohm: SERIES_DEFAULT_OHM })}</button>
+                  </div>
+                </div>
+              ) : null}
+              {showHdr ? (
+                <div className="field">
+                  <label>{t("autoPolicyHdr")}</label>
+                  <Toggle checked={hdrDraft} disabled={working} label={t("autoPolicyHdr")} onChange={setHdrDraft} />
+                </div>
+              ) : null}
+              {showAdaptive ? (
+                <div className="field">
+                  <label>{t("readoutAdaptive")}</label>
+                  <Toggle checked={adaptiveDraft} disabled={working || !calibrated} label={t("readoutAdaptive")} onChange={setAdaptiveDraft} />
+                </div>
+              ) : null}
+            </div>
+            {seriesInvalid ? <p className="notice error">{tv("colSeriesInvalid", { max: SERIES_MAX_OHM })}</p> : null}
+            <ul className="field-hint vref-correction-hints">
+              <li>{t("rangeLeakHint")}</li>
+              {seriesNow !== null ? <li>{t("colSeriesOhmHint")}</li> : null}
+              {showHdr ? <li>{t("autoPolicyHint")}</li> : null}
+              {showAdaptive ? <li>{t("readoutAdaptiveHint")}</li> : null}
+            </ul>
+            <div className="actions compact">
+              <button className="button" type="button" disabled={working || !correctionsDirty} onClick={revertCorrections}>{t("cancel")}</button>
+              <button className="button primary" type="button" disabled={working || !correctionsDirty || seriesInvalid} onClick={() => void applyCorrections()}>
+                {busy === "set_range" || busy === "set_readout" ? t("running") : t("rangeApply")}
+              </button>
             </div>
           </div>
 
@@ -548,7 +546,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <div className="field-grid">
               <div className="field">
                 <label>{t("rfbMeasureVref")}</label>
-                <input type="number" min="100" step="10" value={measureVref} placeholder={String(currentMv ?? SAFE_VREF_MV)} onChange={(event) => setMeasureVref(event.target.value)} />
+                <input type="number" min={MIN_VREF_MV} step="10" value={measureVref} placeholder={String(currentMv ?? SAFE_VREF_MV)} onChange={(event) => setMeasureVref(event.target.value)} />
               </div>
             </div>
             <div className="actions compact">
@@ -557,45 +555,32 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             </div>
             <RfbBoardMap board={board} ds={tv} />
             {rfbValid || rfbRows ? (
-              <table className="data-table">
-                <thead><tr><th>{t("rfbRow")}</th><th>{t("rfbValue")}</th><th>{t("rfbOffset")}</th><th>{t("rfbStatus")}</th></tr></thead>
-                <tbody>
-                  {rfbDisplay.map((item) => (
-                    <tr key={item.row}>
-                      <td title={`${t("rfbRowIndex")} ${item.row}`}>{rfbRowPin(pinList.length ? pinList : null, item.row)}</td>
-                      <td>{kOhm(item.rfb_ohm)}</td>
-                      <td>{item.offset_mv !== undefined && item.rfb_ohm > 0 ? `${item.offset_mv > 0 ? "+" : ""}${item.offset_mv.toFixed(1)} mV` : "-"}</td>
-                      <td>
-                        {item.status && item.status !== "unknown" ? t(`rfbStatus_${item.status}`) : t("rfbNotMeasured")}
-                        {item.c_extrapolated_from_mv ? <span className="field-hint"> · {tv("rfbExtrapolatedFrom", { mv: item.c_extrapolated_from_mv })}</span> : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <details className="settings-more">
+                <summary>{t("rfbTableShow")}</summary>
+                <table className="data-table">
+                  <thead><tr><th>{t("rfbRow")}</th><th>{t("rfbValue")}</th><th>{t("rfbOffset")}</th><th>{t("rfbStatus")}</th></tr></thead>
+                  <tbody>
+                    {rfbDisplay.map((item) => (
+                      <tr key={item.row}>
+                        <td title={`${t("rfbRowIndex")} ${item.row}`}>{rfbRowPin(pinList.length ? pinList : null, item.row)}</td>
+                        <td>{kOhm(item.rfb_ohm)}</td>
+                        <td>{item.offset_mv !== undefined && item.rfb_ohm > 0 ? `${item.offset_mv > 0 ? "+" : ""}${item.offset_mv.toFixed(1)} mV` : "-"}</td>
+                        <td>
+                          {item.status && item.status !== "unknown" ? t(`rfbStatus_${item.status}`) : t("rfbNotMeasured")}
+                          {item.c_extrapolated_from_mv ? <span className="field-hint"> · {tv("rfbExtrapolatedFrom", { mv: item.c_extrapolated_from_mv })}</span> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
             ) : null}
-          </div>
-
-          <div className="settings-subsection">
-            <h4>{t("vrefCalibrationSwitch")}</h4>
-            <div className="actions compact">
-              <button className="button" type="button" disabled={working || vref.calibration_available === false} onClick={() => void send("calibration_switch", t("vrefCalibrationSwitch"), { on: !calibrationOn })}>
-                {calibrationOn ? t("calSwitchTurnOff") : t("calSwitchTurnOn")}
-              </button>
-            </div>
           </div>
 
           <div className="settings-subsection">
             <h4>{t("vrefLimitMv")}</h4>
             <p className="service-muted">{t("vrefLimitWarn")}</p>
-            {strapState ? (
-              <p className={strapState === "loaded" || strapState === "unverified" ? "notice" : "field-hint"}>
-                {tv(`vrefStrapStatus_${strapState}`, {
-                  ceil: strapCeilingMv ?? "-",
-                  load: strapLoadNs !== null ? (strapLoadNs / 1000).toFixed(1) : "-",
-                })}
-              </p>
-            ) : null}
+            {strapNotice}
             <div className="field-grid">
               <div className="field">
                 <label>{t("vrefLimitInputLabel")}</label>
@@ -608,41 +593,77 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <p className="field-hint">{t("vrefEepromMv")}: {eepromMv !== null ? `${eepromMv} mV` : "-"}{vref.eeprom_ok === false ? " ⚠" : ""}</p>
           </div>
 
-          <div className="settings-subsection">
-            <h4>{t("sweepTitle")}</h4>
-            <p className="service-muted">{t("sweepCopy")}</p>
-            {!rfbValid ? <p className="notice">{t("sweepNeedsRfb")}</p> : null}
-            <div className="field-grid">
-              <div className="field"><label>{t("sweepStart")}</label><input type="number" min={MIN_VREF_MV} step="10" value={sweepStart} onChange={(event) => setSweepStart(event.target.value)} /></div>
-              <div className="field"><label>{t("sweepStop")}</label><input type="number" min="100" step="10" value={sweepStop} onChange={(event) => setSweepStop(event.target.value)} /></div>
-              <div className="field"><label>{t("sweepStep")}</label><input type="number" min="10" step="10" value={sweepStep} onChange={(event) => setSweepStep(event.target.value)} /></div>
-              <div className="field"><label>{t("sweepSettle")}</label><input type="number" min="20" max="1000" step="10" value={sweepSettle} onChange={(event) => setSweepSettle(event.target.value)} /></div>
-              <div className="field"><label>{t("sweepSolderedRfb")}</label><input type="number" min="0" step="100" value={sweepSolderedRfb} onChange={(event) => setSweepSolderedRfb(event.target.value)} /></div>
+          <details className="settings-more">
+            <summary>{t("vrefDiagnosticsTitle")}</summary>
+            <div className="settings-more-body">
+              <div className="settings-subsection">
+                <h4>{t("vrefDiagnosticsStatus")}</h4>
+                <p className="field-hint">
+                  {t("rangeSaturatedShort")}: {saturatedRows ?? "-"}
+                  {modeNow === "auto" ? ` · ${tv("vrefSmartStatus", { mv: currentMv ?? "-", ceil: autoCeilingMv ?? "-", steps: autoSteps ?? 0 })}` : ""}
+                </p>
+                {readoutLine && adaptiveNow ? <p className="field-hint">{readoutLine}</p> : null}
+                {modeNow === "auto" && autoPolicy && ruleNow === "v2" ? (
+                  <p className="field-hint">
+                    {tv("autoPolicyStatus", {
+                      clip: num(range.auto_clip_drops) ?? 0,
+                      early: num(range.auto_early_drops) ?? 0,
+                      raise: num(range.auto_raises) ?? 0,
+                      hdr: num(range.hdr_frames) ?? 0,
+                      us: num(range.hdr_last_us) ?? 0,
+                      out: num(range.out_of_range_cells) ?? 0,
+                    })}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="settings-subsection">
+                <h4>{t("vrefCalibrationSwitch")}</h4>
+                <p className="field-hint">{calibrationOn ? t("calSwitchStateOn") : t("calSwitchStateOff")}</p>
+                <div className="actions compact">
+                  <button className="button" type="button" disabled={working || vref.calibration_available === false} onClick={() => void send("calibration_switch", t("vrefCalibrationSwitch"), { on: !calibrationOn })}>
+                    {calibrationOn ? t("calSwitchTurnOff") : t("calSwitchTurnOn")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-subsection">
+                <h4>{t("sweepTitle")}</h4>
+                <p className="service-muted">{t("sweepCopy")}</p>
+                {!rfbValid ? <p className="notice">{t("sweepNeedsRfb")}</p> : null}
+                <div className="field-grid">
+                  <div className="field"><label>{t("sweepStart")}</label><input type="number" min={MIN_VREF_MV} step="10" value={sweepStart} onChange={(event) => setSweepStart(event.target.value)} /></div>
+                  <div className="field"><label>{t("sweepStop")}</label><input type="number" min={MIN_VREF_MV} step="10" value={sweepStop} onChange={(event) => setSweepStop(event.target.value)} /></div>
+                  <div className="field"><label>{t("sweepStep")}</label><input type="number" min="10" step="10" value={sweepStep} onChange={(event) => setSweepStep(event.target.value)} /></div>
+                  <div className="field"><label>{t("sweepSettle")}</label><input type="number" min="20" max="1000" step="10" value={sweepSettle} onChange={(event) => setSweepSettle(event.target.value)} /></div>
+                  <div className="field"><label>{t("sweepSolderedRfb")}</label><input type="number" min="0" step="100" value={sweepSolderedRfb} onChange={(event) => setSweepSolderedRfb(event.target.value)} /></div>
+                </div>
+                <div className="actions compact">
+                  <button className="button" type="button" disabled={working} onClick={() => void runSweep()}>{busy === "vref_sweep" ? t("sweepRunning") : t("sweepRun")}</button>
+                  {sweep ? <button className="button" type="button" onClick={() => download(`vref-sweep-${Date.now()}.csv`, sweepCsv(sweep.steps, sweep.rows, sweep.cols, sweep.calibration))}>{t("sweepDownload")}</button> : null}
+                </div>
+                {sweep ? (
+                  <>
+                    <table className="data-table">
+                      <thead><tr><th>Vref</th><th>{t("sweepRfbMean")}</th><th>{t("sweepRsMedian")}</th><th>{t("sweepUsedCells")}</th><th>{t("sweepSaturatedCells")}</th></tr></thead>
+                      <tbody>
+                        {summary.map((item) => (
+                          <tr key={item.vrefMv}>
+                            <td>{item.vrefMv} mV</td>
+                            <td>{kOhm(item.rfbMeanOhm)}</td>
+                            <td>{kOhm(item.rsMedianOhm)}</td>
+                            <td>{item.usedCells}</td>
+                            <td>{item.saturatedCells}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {spread !== null ? <p className="service-muted">{t("sweepSpread")}: {(spread * 100).toFixed(1)}%</p> : <p className="service-muted">{t(rsProblem === "no_rfb" ? "sweepNoRs" : "sweepFewSteps")}</p>}
+                  </>
+                ) : null}
+              </div>
             </div>
-            <div className="actions compact">
-              <button className="button" type="button" disabled={working} onClick={() => void runSweep()}>{busy === "vref_sweep" ? t("sweepRunning") : t("sweepRun")}</button>
-              {sweep ? <button className="button" type="button" onClick={() => download(`vref-sweep-${Date.now()}.csv`, sweepCsv(sweep.steps, sweep.rows, sweep.cols, sweep.calibration))}>{t("sweepDownload")}</button> : null}
-            </div>
-            {sweep ? (
-              <>
-                <table className="data-table">
-                  <thead><tr><th>Vref</th><th>{t("sweepRfbMean")}</th><th>{t("sweepRsMedian")}</th><th>{t("sweepUsedCells")}</th><th>{t("sweepSaturatedCells")}</th></tr></thead>
-                  <tbody>
-                    {summary.map((item) => (
-                      <tr key={item.vrefMv}>
-                        <td>{item.vrefMv} mV</td>
-                        <td>{kOhm(item.rfbMeanOhm)}</td>
-                        <td>{kOhm(item.rsMedianOhm)}</td>
-                        <td>{item.usedCells}</td>
-                        <td>{item.saturatedCells}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {spread !== null ? <p className="service-muted">{t("sweepSpread")}: {(spread * 100).toFixed(1)}%</p> : <p className="service-muted">{t(rsProblem === "no_rfb" ? "sweepNoRs" : "sweepFewSteps")}</p>}
-              </>
-            ) : null}
-          </div>
+          </details>
         </div>
       </details>
     </>

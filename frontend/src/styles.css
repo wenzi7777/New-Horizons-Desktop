@@ -11846,6 +11846,29 @@ button.cal-matrix-cell:active {
   gap: 10px;
 }
 
+.input-with-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.input-with-unit input {
+  width: 90px;
+}
+
+.vref-correction-hints {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+}
+
+.vref-correction-hints li + li {
+  margin-top: 4px;
+}
+
+.vref-mode-detail summary {
+  cursor: pointer;
+}
+
 .vref-zone-bar {
   display: flex;
   height: 6px;

@@ -2324,6 +2324,19 @@ export function DeviceSettingsPage() {
                     </div>
                   </div>
                 ) : null}
+              {boardProfile.supportsBatteryPercentageIndicator ? (
+                <div className="settings-subsection">
+                  <div>
+                    <h4>{t("resyncBatteryGauge")}</h4>
+                    <p className="service-muted">{t("resyncBatteryGaugeCopy")}</p>
+                  </div>
+                  <div className="actions compact">
+                    <button className="button" type="button" disabled={batteryGaugeSyncing || isCommandBusy("resync_battery_gauge") || !deviceUid} onClick={() => void resyncBatteryGauge()}>
+                      {batteryGaugeSyncing || isCommandBusy("resync_battery_gauge") ? t("batteryGaugeSyncing") : t("resyncBatteryGauge")}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               {batteryGaugeSyncing ? <p className="notice">{t("batteryGaugeSyncing")}</p> : null}
               {batteryGaugeSyncFailed ? <p className="notice error">{t("batteryGaugeSyncFailed")}</p> : null}
               <MoreDetails label={t("settingsDetails")}>
@@ -2350,13 +2363,6 @@ export function DeviceSettingsPage() {
                     [t("configured"), boolString(batteryStatus.configured)],
                   ]}
                 />
-                {boardProfile.supportsBatteryPercentageIndicator ? (
-                  <div className="actions compact">
-                    <button className="button" type="button" disabled={batteryGaugeSyncing || isCommandBusy("resync_battery_gauge") || !deviceUid} onClick={() => void resyncBatteryGauge()}>
-                      {batteryGaugeSyncing || isCommandBusy("resync_battery_gauge") ? t("batteryGaugeSyncing") : t("resyncBatteryGauge")}
-                    </button>
-                  </div>
-                ) : null}
               </MoreDetails>
             </div>
           ) : null}
