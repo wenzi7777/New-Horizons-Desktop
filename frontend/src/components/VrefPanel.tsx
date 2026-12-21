@@ -26,13 +26,16 @@ type Props = {
   /** matrix_layout.analog_pins as "1,2,3": the firmware's Rfb rows follow it. */
   analogPins: string;
   run: PanelRun;
+  /** Developer mode: the adaptive readout on its own (fixed Vref) is offered only then. */
+  devMode?: boolean;
 };
 
 type RfbRow = { row: number; off_mv: number; on_mv: number; rfb_ohm: number; offset_mv?: number; method?: string; status: string; c_extrapolated_from_mv?: number };
 type SweepResult = { rows: number; cols: number; steps: SweepStep[]; calibration: SweepCalibration; fallbackRfbOhm: number };
 
 const SAFE_VREF_MV = 330;
-const MIN_VREF_MV = 100;
+// The firmware's floor (kVrefMinMv): 100 mV until v2.12.0-beta.7, which refuses less itself.
+const MIN_VREF_MV = 50;
 // The firmware's defaults (VrefPolicy.h): the ceiling, and where the GPIO45
 // strap starts to be at risk on a reset that skips the shutdown handler.
 const DEFAULT_LIMIT_MV = 700;
@@ -89,7 +92,7 @@ function fieldNumber(text: string): number | null {
 // cover a status poll that was already on its way, not forever.
 const ANSWER_FRESH_MS = 10_000;
 
-export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPins, run }: Props) {
+export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPins, run, devMode = false }: Props) {
   const { t } = useI18n();
   // What the device last answered to a command here. The page's own status can
   // lag a command (a status poll lands in between, a relay drops a field), and a
@@ -248,7 +251,9 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   async function applyMode() {
     if (modeDraft !== "raw" && !calibrated) return;
     if (modeDraft === modeNow) return;
-    await send("set_range", t("rangeApply"), { mode: modeDraft });
+    // Auto range carries the adaptive readout (firmware v2.12.0-beta.7 turns it on
+    // by itself; sent along for the betas before it).
+    await send("set_range", t("rangeApply"), modeDraft === "auto" && readout ? { mode: modeDraft, adaptive: true } : { mode: modeDraft });
   }
 
   async function clearRfb() {
@@ -382,7 +387,24 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
         ) : null}
       </div>
 
-      {readout && modeNow !== "raw" ? (
+      {readout && modeNow === "auto" && adaptiveNow ? (
+        <div className="settings-subsection">
+          <p className="field-hint">
+            {tv("readoutStatus", {
+              period: ((num(readout.frame_period_us) ?? 0) / 1000).toFixed(1),
+              max: ((num(readout.frame_period_max_us) ?? 0) / 1000).toFixed(1),
+              floor: num(readout.fps_floor) ?? 45,
+              misses: num(readout.floor_misses) ?? 0,
+              slots: num(readout.tracker_slots) ?? 0,
+              skips: num(readout.tracker_skips) ?? 0,
+              invalid: num(readout.invalid_cells) ?? 0,
+              over: num(readout.over_cells) ?? 0,
+            })}
+          </p>
+        </div>
+      ) : null}
+
+      {readout && modeNow === "conductance" && (devMode || adaptiveNow) ? (
         <div className="settings-subsection">
           <h4>{t("readoutTitle")}</h4>
           <div className="field-grid">
@@ -591,7 +613,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
             <p className="service-muted">{t("sweepCopy")}</p>
             {!rfbValid ? <p className="notice">{t("sweepNeedsRfb")}</p> : null}
             <div className="field-grid">
-              <div className="field"><label>{t("sweepStart")}</label><input type="number" min="100" step="10" value={sweepStart} onChange={(event) => setSweepStart(event.target.value)} /></div>
+              <div className="field"><label>{t("sweepStart")}</label><input type="number" min={MIN_VREF_MV} step="10" value={sweepStart} onChange={(event) => setSweepStart(event.target.value)} /></div>
               <div className="field"><label>{t("sweepStop")}</label><input type="number" min="100" step="10" value={sweepStop} onChange={(event) => setSweepStop(event.target.value)} /></div>
               <div className="field"><label>{t("sweepStep")}</label><input type="number" min="10" step="10" value={sweepStep} onChange={(event) => setSweepStep(event.target.value)} /></div>
               <div className="field"><label>{t("sweepSettle")}</label><input type="number" min="20" max="1000" step="10" value={sweepSettle} onChange={(event) => setSweepSettle(event.target.value)} /></div>

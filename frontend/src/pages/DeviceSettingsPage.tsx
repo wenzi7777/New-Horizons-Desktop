@@ -2369,7 +2369,7 @@ export function DeviceSettingsPage() {
                   <p>{t("vrefCopy")}</p>
                 </div>
               </div>
-              <VrefPanel key={deviceUid} disabled={!deviceUid || isDeviceOffline} vref={vrefStatus} range={rangeStatus} analogPins={analogPinsFromStatus} run={run} />
+              <VrefPanel key={deviceUid} disabled={!deviceUid || isDeviceOffline} vref={vrefStatus} range={rangeStatus} analogPins={analogPinsFromStatus} run={run} devMode={devModeOn} />
             </div>
           ) : null}
 
