@@ -221,6 +221,8 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
   const rfbValid = knownRows > 0 || (rfbRows?.some((row) => row.rfb_ohm > 0) ?? false);
   // What conductance and auto range need: the calibration table (rfb_measure).
   const calibrated = calTableRows !== null ? calTableRows > 0 : rfbValid;
+  // v2.12.0-beta.9: a calibration older firmware made, without the low-end correction.
+  const calOutdated = calibrated && range.calibration_outdated === true;
 
   // Sends with the numbers typed; an empty or non-numeric field stops here.
   function numbers(fields: Record<string, string>): Record<string, number> | null {
@@ -271,7 +273,7 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
 
   async function measureRfb() {
     const mv = fieldNumber(measureVref);
-    const result = await send("rfb_measure", t("rfbMeasure"), mv !== null ? { vref_mv: mv } : {}, 30000);
+    const result = await send("rfb_measure", t("rfbMeasure"), mv !== null ? { vref_mv: mv } : {}, 95000);
     // USB power shifts the readings by a few mV: the table may be off on the battery.
     if (result) setUsbPowerWarning(result.usb_power === true || (Array.isArray(result.warnings) && result.warnings.includes("usb_power_connected")));
     if (result && Array.isArray(result.rows)) setRfbRows(result.rows as RfbRow[]);
@@ -435,9 +437,9 @@ export function VrefPanel({ disabled, vref: vrefProp, range: rangeProp, analogPi
           </p>
           {modeDraft !== "raw" ? <p>{t("rangeConductanceCalibrationHint")}</p> : null}
         </details>
-        {!calibrated ? (
+        {!calibrated || calOutdated ? (
           <div className="notice vref-needs-rfb">
-            <span>{t("rangeNeedsRfb")}</span>
+            <span>{t(calibrated ? "rangeCalOutdated" : "rangeNeedsRfb")}</span>
             <button className="button" type="button" disabled={working} onClick={() => void measureRfb()}>{busy === "rfb_measure" ? t("running") : t("rfbMeasure")}</button>
           </div>
         ) : null}

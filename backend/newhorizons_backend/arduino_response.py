@@ -66,9 +66,9 @@ class ArduinoResponseMixin:
             # The device tries the new network (up to 8 s) before it answers.
             return 12.0
         elif command == "rfb_measure":
-            # Seven passes (find the size, then six Vref points), each waiting
-            # for the op-amps; about 1.5 s on the bench, longer with more samples.
-            return 15.0
+            # About 60 passes since firmware v2.12.0-beta.9 (the low-end sweep and
+            # several readings per table point), some 40 s; 1.5-8 s before it.
+            return 90.0
         elif command == "vref_sweep":
             # Blocks the device for settle + capture at every step.
             try:
