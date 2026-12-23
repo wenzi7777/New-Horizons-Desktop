@@ -61,6 +61,7 @@ class NewHorizonsService(
     COMMAND_TTL_MS = 15000
     BOOT_GRACE_SEC = 90.0
     ARDUINO_STREAM_STATUS_INTERVAL_SEC = 5.0
+    MATRIX_STATUS_RETRY_SEC = 10.0
     # The gateway now debounces device liveness within ~16s (its control_stale_sec),
     # so the desktop no longer needs long windows on top of it. The findme grace only
     # rides out a single transient disconnected snapshot, and the watchdog is the
@@ -182,6 +183,7 @@ class NewHorizonsService(
         self._result_chunks = ResultChunkReassembler()
         self._arduino_control_sessions: dict[str, tuple[str, int]] = {}
         self._arduino_stream_status_at: dict[str, float] = {}
+        self._matrix_status_asked_at: dict[str, float] = {}
         self._gateways: dict[str, dict[str, Any]] = {}
         self._gateway_claims: dict[str, dict[str, Any]] = {}
         self._boot_transitions: dict[str, dict[str, Any]] = {}
@@ -575,12 +577,7 @@ class NewHorizonsService(
         self._emit_event({"type": "recording_update", "device_uid": device_uid, "enabled": enabled, "finishing": False})
 
     def _request_status_for_meta(self, device_uid: str) -> None:
-        try:
-            self.publish_command(device_uid, {"command": "status", "quiet": True,
-                                              "request_id": "recmeta-" + uuid.uuid4().hex})
-        except Exception:
-            # Offline or booting: the meta fills in from the next status.
-            pass
+        self._request_quiet_status(device_uid, "recmeta-")
 
     def _recording_started_at_locked(self, device_uid: str) -> int | None:
         """When the recording in progress started (epoch ms), or None. Call
@@ -1165,6 +1162,11 @@ class NewHorizonsService(
             return None
         now = datetime.now(timezone.utc)
         session = self._recording_sessions.get(device_uid)
+        if session is not None and session.sensor_count not in (None, len(pressures)):
+            # The matrix changed mid-recording: one file has one set of
+            # columns, so this one ends here and a new one starts.
+            self._finish_recording(device_uid, "matrix_changed", session)
+            session = None
         if session is None:
             with self._lock:
                 # A frame that was let through just as its recording ended
@@ -1182,6 +1184,7 @@ class NewHorizonsService(
                 first_timestamp_ms=self._csv_timestamp_ms(payload, now),
             )
             session = RecordingSession(paths, meta)
+            session.sensor_count = len(pressures)
             with self._lock:
                 self._recording_sessions[device_uid] = session
                 self._csv_paths[device_uid] = paths.data

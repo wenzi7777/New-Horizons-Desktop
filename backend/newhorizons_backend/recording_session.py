@@ -138,6 +138,8 @@ class RecordingSession:
         self._monotonic = monotonic
         self.writer = RecordingWriter(paths.data, monotonic=monotonic)
         self.lag = LagTracker(monotonic=monotonic)
+        # The frames' width (P columns), set by whoever starts the session.
+        self.sensor_count: int | None = None
         self.drain_until_device_ms: float | None = None
         self.drain_deadline: float | None = None
 

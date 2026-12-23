@@ -231,15 +231,37 @@ def _infer_sensor_count_with_extensions(flags: int, payload: bytes) -> int:
     return candidates[0]
 
 
-def _split_v5_extensions(flags: int, payload: bytes, sensor_count: int | None) -> tuple[bytes, list[dict[str, Any]]]:
+def _sensor_count_fits(flags: int, payload: bytes, sensor_count: int) -> bool:
+    """Whether a packet with extensions reads cleanly at this sensor count:
+    nothing after the fixed fields, or only known TLVs."""
+    base_len = (sensor_count * (8 if flags & FLAG_RAWADC else 4)) + _v5_fixed_trailer_len(flags)
+    if base_len > len(payload):
+        return False
+    try:
+        extensions = _parse_extensions(payload[base_len:])
+    except PacketParseError:
+        return False
+    return not extensions or _extensions_are_known(extensions, sensor_count)
+
+
+def _split_v5_extensions(flags: int, payload: bytes, sensor_count: int | None) -> tuple[bytes, list[dict[str, Any]], int | None]:
+    """The fixed part, the extensions, and the sensor count they were split at."""
     if not flags & FLAG_EXTENSIONS:
-        return payload, []
+        return payload, [], sensor_count
     if sensor_count is None:
         sensor_count = _infer_sensor_count_with_extensions(flags, payload)
+    elif not _sensor_count_fits(flags, payload, sensor_count):
+        # The caller's count is what the device last reported; its matrix may
+        # have been changed since, behind the caller's back. The packet itself
+        # decides when it can (not with a TLV type newer than this parser).
+        try:
+            sensor_count = _infer_sensor_count_with_extensions(flags, payload)
+        except PacketParseError:
+            pass
     base_len = (sensor_count * (8 if flags & FLAG_RAWADC else 4)) + _v5_fixed_trailer_len(flags)
     if base_len > len(payload):
         raise PacketParseError("sensor_count_out_of_range")
-    return payload[:base_len], _parse_extensions(payload[base_len:])
+    return payload[:base_len], _parse_extensions(payload[base_len:]), sensor_count
 
 
 def parse_binary_packet(payload: bytes, sensor_count: int | None = None, device_uid: str | None = None) -> dict[str, Any]:
@@ -272,7 +294,9 @@ def parse_binary_packet(payload: bytes, sensor_count: int | None = None, device_
     if len(payload) < expected_len:
         raise PacketParseError("truncated_payload")
 
-    base_payload, extensions = _split_v5_extensions(flags, payload[header_len:expected_len], sensor_count) if version == ARDUINO_PACKET_VERSION_V5 else (payload[header_len:expected_len], [])
+    base_payload, extensions = payload[header_len:expected_len], []
+    if version == ARDUINO_PACKET_VERSION_V5:
+        base_payload, extensions, sensor_count = _split_v5_extensions(flags, base_payload, sensor_count)
     base_payload_len = len(base_payload)
     if sensor_count is None:
         sensor_count = infer_sensor_count(flags, base_payload_len, version=version)

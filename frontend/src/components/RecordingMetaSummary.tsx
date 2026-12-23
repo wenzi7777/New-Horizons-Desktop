@@ -48,6 +48,8 @@ export function RecordingMetaSummary({ meta, className }: { meta: RecordingMeta;
         ? t("metaEndDrainTimeout")
         : reason === "server_stopped"
           ? t("metaEndServerStopped")
+          : reason === "matrix_changed"
+          ? t("metaEndMatrixChanged")
           : reason.startsWith("write_error")
             ? `${t("metaEndWriteError")} ${reason.slice("write_error:".length).trim()}`
             : reason;

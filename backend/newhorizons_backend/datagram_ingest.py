@@ -10,7 +10,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 import json
+import threading
 import time
+import uuid
 
 from .arduino_protocol import CONTROL_PORT, is_arduino_heartbeat_packet, is_arduino_stream_packet, packet_device_uid
 from .board_profile import board_profile_for_hardware_model, normalize_hardware_model
@@ -59,8 +61,9 @@ class DatagramIngestMixin:
             )
             return
         is_arduino = is_arduino_stream_packet(payload)
+        known_count = self._v5_extension_sensor_count(payload)
         try:
-            parsed = parse_binary_packet(payload, sensor_count=self._v5_extension_sensor_count(payload))
+            parsed = parse_binary_packet(payload, sensor_count=known_count)
         except PacketParseError:
             return
         device_uid = self._device_uid_from_payload(parsed.get("device_uid") or parsed.get("dn"), parsed)
@@ -72,6 +75,31 @@ class DatagramIngestMixin:
         if is_arduino:
             self._record_arduino_stream_presence(device_uid, addr)
         self._record_parsed(device_uid, parsed, source="udp")
+        if known_count is not None and len(parsed.get("p") or []) != known_count:
+            self._ask_changed_matrix(device_uid)
+
+    def _ask_changed_matrix(self, device_uid: str) -> None:
+        """The frames no longer have the matrix the device last reported: it
+        was changed from somewhere else (NH Studio, a script on the LAN).
+        Asks for a full status, which brings the new layout, on its own thread
+        (a direct device answers over TCP) and not on every frame."""
+        now = time.monotonic()
+        with self._lock:
+            last = self._matrix_status_asked_at.get(device_uid)
+            if last is not None and now - last < self.MATRIX_STATUS_RETRY_SEC:
+                return
+            self._matrix_status_asked_at[device_uid] = now
+        threading.Thread(
+            target=self._request_quiet_status, args=(device_uid, "matrix-"), name="newhorizons-matrix", daemon=True
+        ).start()
+
+    def _request_quiet_status(self, device_uid: str, request_prefix: str) -> None:
+        try:
+            self.publish_command(device_uid, {"command": "status", "quiet": True,
+                                              "request_id": request_prefix + uuid.uuid4().hex})
+        except Exception:
+            # Offline or booting: whoever needed it asks again or reads the next status.
+            pass
 
     def _record_arduino_stream_presence(self, device_uid: str, addr: tuple[str, int]) -> None:
         now = time.monotonic()
